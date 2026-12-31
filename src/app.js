@@ -98,7 +98,7 @@
     t.timer = setTimeout(() => (t.hidden = true), 6500);
   }
   function heading(name, body) {
-    return `<div class="dialoghead"><h2>${name}</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>${body}<p class="error" id="dialogerror" role="alert"></p>`;
+    return `<div class="dialoghead"><h2 id="dialog-title">${name}</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>${body}<p class="error" id="dialogerror" role="alert"></p>`;
   }
   function modal(name, body) {
     dialogBase = saved;
@@ -160,8 +160,11 @@
       "</tbody></table></div>"
     );
   }
-  function stat(title, num, detail, symbol, kind = "") {
-    return `<article class="card stat ${kind === "save" ? "hero" : ""}"><span class="eyebrow"><i class="symbol ${kind}" aria-hidden="true">${symbol}</i>${title}</span><strong>${money(num)}</strong><small>${detail}</small></article>`;
+  function icon(name) {
+    return `<svg class="icon" aria-hidden="true" focusable="false"><use href="#ic-${name}"/></svg>`;
+  }
+  function stat(title, num, detail, symbol, featured = false) {
+    return `<article class="${featured ? "card stat hero" : "stat"}"><span class="eyebrow"><span class="symbol" aria-hidden="true">${icon(symbol)}</span>${title}</span><strong>${money(num)}</strong><small>${detail}</small></article>`;
   }
   function barChart(months) {
     const max = Math.max(1, ...months.flatMap((s) => [s.income, s.personal]));
@@ -170,10 +173,10 @@
       months
         .map(
           (s, i) =>
-            `<button class="monthcol ${i + 1 === +period.slice(5) ? "chosen" : ""}" data-month="${i + 1}" title="${MONTHS[i]} · Income ${money(s.income)} · Personal expenses ${money(s.personal)}" aria-label="View ${MONTHS[i]}, income ${money(s.income)}, personal expenses ${money(s.personal)}"><span class="bar green" style="height:${(Math.max(0, s.income) / max) * 96}%"></span><span class="bar orange" style="height:${(Math.max(0, s.personal) / max) * 96}%"></span></button>`,
+            `<button class="monthcol ${i + 1 === +period.slice(5) ? "chosen" : ""}" data-month="${i + 1}" title="${MONTHS[i]} · Income ${money(s.income)} · Personal expenses ${money(s.personal)}" aria-label="View ${MONTHS[i]}, income ${money(s.income)}, personal expenses ${money(s.personal)}"><span class="bar income-bar" style="height:${(Math.max(0, s.income) / max) * 96}%"></span><span class="bar expense-bar" style="height:${(Math.max(0, s.personal) / max) * 96}%"></span></button>`,
         )
         .join("") +
-      `</div><div class="axis">${MONTHS.map((m) => `<span>${m}</span>`).join("")}</div><div class="legend"><span><i class="sw green"></i>Income</span><span><i class="sw orange"></i>Personal expenses</span></div>`
+      `</div><div class="axis">${MONTHS.map((m) => `<span>${m}</span>`).join("")}</div><div class="legend"><span><i class="sw income-bar"></i>Income</span><span><i class="sw expense-bar"></i>Personal expenses</span></div>`
     );
   }
   const accessKey = "folio.sync.device.v2";
@@ -196,10 +199,16 @@
       ? access
       : null;
   }
+  function paintStatus() {
+    const status = $("#status");
+    const label = connection ? syncLabel : "On this device";
+    status.textContent = label;
+    status.dataset.state = label;
+  }
   function setSync(label, detail = "") {
     syncLabel = label;
     syncDetail = detail;
-    $("#status").textContent = connection ? label : "On this device";
+    paintStatus();
     const message = $("#sync-message");
     if (message) message.textContent = detail;
     const review = $("#review-sync");
@@ -409,17 +418,16 @@
     )
       .filter(([, n]) => n !== 0)
       .slice(0, 4);
-    const colors = ["#48785b", "#a0ab66", "#ce8f65", "#93a99b"];
     const breakdown = groups
       .map(
-        ([name, n], i) =>
-          `<div class="breakrow"><div class="row"><span>${esc(name)}</span><b>${money(n)}</b></div><div class="track"><i style="background:${colors[i]};width:${Math.min(100, Math.abs(n / (s.personal || 1)) * 100)}%"></i></div></div>`,
+        ([name, n]) =>
+          `<div class="breakrow"><div class="row"><span>${esc(name)}</span><b>${money(n)}</b></div><div class="track"><i style="width:${Math.min(100, Math.abs(n / (s.personal || 1)) * 100)}%"></i></div></div>`,
       )
       .join("");
-    return `<div class="stats">${stat("Net savings", s.savings, pct(s.rate) + " of total income", "↗", "save")}${stat("Total accumulated savings", s.accumulatedSavings, "Through " + titleMonth(), "Σ")}${stat("Total income", s.income, titleMonth(), "↙")}${stat("Personal expenses", s.personal, paymentDetail, "↗", "out")}</div>
- <div class="grid2"><article class="card">${cardhead("Income & spending", "Your year, month by month.", `<span class="chip">${year}</span>`)}${barChart(months)}</article><article class="card">${cardhead("Spending breakdown", "Top personal expense categories.")} ${breakdown || blanks("Your categories will appear here as you record expenses.")}</article></div>
- <article class="card panel">${cardhead("Recent entries", titleMonth(), '<a class="btn" href="#ledger">View ledger →</a>')}${rowsTable(rows.slice(0, 5))}${book.entries.length ? "" : "<button data-import>Import workbook</button>"}</article>
- <article class="card panel">${cardhead("Cash flow", "Card purchases are repaid the following month.")}<div class="detail"><span>Net cash remaining</span><b>${money(s.cash)}</b></div><div class="detail"><span>Assumed card repayment</span><b>${money(s.repayment)}</b></div><div class="detail"><span>Card bill due next month</span><b>${money(s.due)}</b></div></article>`;
+    return `<div class="stats">${stat("Net savings", s.savings, pct(s.rate) + " of total income", "savings", true)}<div class="card summary-glass">${stat("Total accumulated savings", s.accumulatedSavings, "Through " + titleMonth(), "balance")}${stat("Total income", s.income, titleMonth(), "income")}${stat("Personal expenses", s.personal, paymentDetail, "spend")}</div></div>
+ <div class="grid2"><article class="card">${cardhead("Income & spending", "Your year, month by month.", `<span class="chip">${year}</span>`)}${barChart(months)}</article><article class="card">${cardhead("Spending breakdown", "Top personal expense categories.")} ${breakdown || `<div class="break-empty">${icon("spend")}<span>No personal expenses in ${titleMonth()}.</span></div>`}</article></div>
+ <div class="activity-grid"><article class="card">${cardhead("Recent entries", titleMonth(), '<a class="btn" href="#ledger">View ledger →</a>')}${rowsTable(rows.slice(0, 5))}${book.entries.length ? "" : "<button data-import>Import workbook</button>"}</article>
+ <article class="card">${cardhead("Cash flow", "Card purchases are repaid the following month.")}<div class="detail"><span>Net cash remaining</span><b>${money(s.cash)}</b></div><div class="detail"><span>Assumed card repayment</span><b>${money(s.repayment)}</b></div><div class="detail"><span>Card bill due next month</span><b>${money(s.due)}</b></div></article></div>`;
   }
   function results() {
     const rows = currentRows(scope).filter(
@@ -514,6 +522,7 @@
     return `<div class="settings">${syncPanel}<article class="card">${cardhead("Workbook & backups")}<p class="muted">Download a JSON backup to keep all entries and lists outside this browser. Restore it with Import file.</p><p class="hint">${book.entries.length} entries · ${usage} KB of ledger data</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div><p class="hint">For recovery without the live site, choose <b>Code → Download ZIP</b> in your private repository. Import that ZIP in a saved copy of Folio. ${recoverLink}</p></article>${sharing}${list("categories")}${list("sources")}</div>`;
   }
   function render() {
+    const previousPage = page;
     page = location.hash.slice(1);
     if (!["overview", "ledger", "reports", "settings"].includes(page))
       page = "overview";
@@ -523,13 +532,33 @@
       reports: "Financial reports",
       settings: "Ledger settings",
     }[page];
-    for (const a of document.querySelectorAll("nav a")) {
-      if (a.hash === "#" + page) a.setAttribute("aria-current", "page");
-      else a.removeAttribute("aria-current");
+    const nav = $("nav");
+    for (const [index, a] of [...nav.querySelectorAll("a")].entries()) {
+      if (a.hash === "#" + page) {
+        a.setAttribute("aria-current", "page");
+        nav.style.setProperty("--slot", index);
+      } else a.removeAttribute("aria-current");
     }
     $(".datepick").hidden = page === "settings";
-    $("#status").textContent = connection ? syncLabel : "On this device";
-    $("#view").innerHTML = { overview, ledger, reports, settings }[page]();
+    paintStatus();
+    if (previousPage && previousPage !== page && window.scrollY > 0)
+      window.scrollTo(0, 0);
+    const view = $("#view");
+    view.innerHTML = { overview, ledger, reports, settings }[page]();
+    if (
+      previousPage !== page &&
+      view.animate &&
+      window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+    ) {
+      view.getAnimations().forEach((animation) => animation.cancel());
+      view.animate(
+        [
+          { opacity: 0.88, transform: "translateY(4px)" },
+          { opacity: 1, transform: "translateY(0)" },
+        ],
+        { duration: 190, easing: "cubic-bezier(0.2, 0.75, 0.2, 1)" },
+      );
+    }
     if (page === "overview" && !book.entries.length) {
       $("#view [data-import]")?.remove();
       $("#view").insertAdjacentHTML(
