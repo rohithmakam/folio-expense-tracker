@@ -44,6 +44,16 @@ function mergeBooks(base, local, cloud, preference) {
     ),
     entries: [],
   };
+  const period = choose(
+    base.reportPeriod,
+    local.reportPeriod,
+    cloud.reportPeriod,
+    "Reporting month",
+  );
+  if (period !== undefined) {
+    out.version = 2;
+    out.reportPeriod = period;
+  }
   const [original, mine, theirs] = [base, local, cloud].map(
     (b) => new Map(b.entries.map((r) => [r.id, r])),
   );

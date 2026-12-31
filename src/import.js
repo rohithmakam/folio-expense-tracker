@@ -130,6 +130,29 @@ async function importExcel(file) {
   }
   const lists = await read("Lists"),
     book = newBook();
+  if (tabs.has("Summary")) {
+    const summary = await read("Summary");
+    const year = Number(summary.find((row) => row.row === 3)?.B);
+    const label = summary
+      .find((row) => row.row === 4)
+      ?.B?.trim()
+      .toLowerCase();
+    const match = lists.find(
+      (row) =>
+        row.row >= 2 &&
+        row.row <= 13 &&
+        label &&
+        row.C?.trim().toLowerCase() === label,
+    );
+    if (Number.isInteger(year) && match) {
+      const period =
+        String(year) + "-" + String(match.row - 1).padStart(2, "0");
+      if (validReportPeriod(period)) {
+        book.version = 2;
+        book.reportPeriod = period;
+      }
+    }
+  }
   book.categories = lists
     .filter((r) => r.row >= 2 && r.row <= 14 && r.A)
     .map((r) => r.A);

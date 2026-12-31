@@ -82,7 +82,7 @@
     book = newBook();
     damaged = true;
   }
-  let period = window.FOLIO_PERIOD || isoToday.slice(0, 7);
+  let period = book.reportPeriod || window.FOLIO_PERIOD || isoToday.slice(0, 7);
   let page,
     typeFilter = "all",
     search = "",
@@ -231,7 +231,7 @@
       );
     const next = await writeDeviceLedger(db, saved, updates);
     saved = next;
-    if ("book" in updates) book = updates.book;
+    if ("book" in updates) installBook(updates.book);
     if ("base" in updates) base = updates.base;
     try {
       localStorage.setItem(noticeKey, next);
@@ -536,12 +536,27 @@
         '<p class="error">Browser storage is unavailable or contains an unreadable ledger. Export a backup before using a new browser profile.</p>',
       );
   }
-  function setPeriod(value) {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return;
+  function installBook(next) {
+    if (next.reportPeriod && next.reportPeriod !== book.reportPeriod)
+      applyPeriod(next.reportPeriod);
+    book = next;
+  }
+  function applyPeriod(value) {
     period = value;
     $("#period").value = value;
     pageLimit = 100;
-    render();
+  }
+  async function selectReportPeriod(value) {
+    if (!validReportPeriod(value) || book.reportPeriod === value) {
+      $("#period").value = period;
+      return;
+    }
+    try {
+      await commit({ ...book, version: 2, reportPeriod: value });
+    } catch (error) {
+      $("#period").value = period;
+      showError(error);
+    }
   }
 
   async function commit(next) {
@@ -601,7 +616,10 @@
         if (id) next.entries[next.entries.findIndex((v) => v.id === id)] = row;
         else next.entries.push(row);
         await commit(next);
-        setPeriod(row.date.slice(0, 7));
+        if (!next.reportPeriod) {
+          applyPeriod(row.date.slice(0, 7));
+          render();
+        }
       } catch (e) {
         showError(e);
       }
@@ -708,14 +726,24 @@
           : /\.zip$/i.test(file.name)
             ? await importRepository(file)
             : checkBook(JSON.parse(await file.text()));
-        const dates = next.entries.map((r) => r.date).sort();
+        const importPeriod =
+          next.reportPeriod ||
+          next.entries
+            .reduce(
+              (latest, row) => (row.date > latest ? row.date : latest),
+              "",
+            )
+            .slice(0, 7);
         confirmChange(
           "Import this ledger?",
           `The file has <b>${next.entries.length} entries</b>. Importing replaces the ${book.entries.length} entries in this ledger${connection ? " and updates the connected private repository" : ""}.`,
           "Import ledger",
           async () => {
             await commit(next);
-            if (dates.length) setPeriod(dates.at(-1).slice(0, 7));
+            if (importPeriod) {
+              applyPeriod(importPeriod);
+              render();
+            }
           },
         );
       } catch (e) {
@@ -899,10 +927,7 @@
       }
     };
   }
-  $("#period").onchange = (e) => {
-    setPeriod(e.target.value);
-    $("#period").value = period;
-  };
+  $("#period").onchange = (e) => selectReportPeriod(e.target.value);
   $("#add").onclick = () => {
     if (!busy) openEntry(null, typeFilter === "income" ? "income" : "expense");
   };
@@ -930,7 +955,9 @@
         }
       } else if (b.dataset.edit) openEntry(b.dataset.edit);
       else if (b.dataset.month)
-        setPeriod(period.slice(0, 5) + b.dataset.month.padStart(2, "0"));
+        await selectReportPeriod(
+          period.slice(0, 5) + b.dataset.month.padStart(2, "0"),
+        );
       else if (b.dataset.type) {
         typeFilter = b.dataset.type;
         pageLimit = 100;
@@ -974,7 +1001,7 @@
     try {
       const state = await readDeviceLedger(db);
       if (state.revision === saved) return;
-      book = checkBook(state.book);
+      installBook(checkBook(state.book));
       saved = state.revision;
       base = validBase(state.base);
       conflict = null;

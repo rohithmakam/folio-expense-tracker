@@ -44,11 +44,18 @@ function newBook() {
     entries: [],
   };
 }
+function validReportPeriod(value) {
+  return (
+    typeof value === "string" && /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(value)
+  );
+}
 function checkBook(book) {
   const fail = () => {
     throw Error("Invalid ledger file. Your current entries are safe.");
   };
-  if (!book || book.version !== 1 || !Array.isArray(book.entries)) fail();
+  if (!book || ![1, 2].includes(book.version) || !Array.isArray(book.entries))
+    fail();
+  if (book.version === 2 && !validReportPeriod(book.reportPeriod)) fail();
   for (const list of [book.categories, book.sources]) {
     if (
       !Array.isArray(list) ||

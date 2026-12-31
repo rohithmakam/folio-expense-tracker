@@ -4,7 +4,7 @@ A personal finance ledger with monthly and annual reports. Open `index.html` in 
 
 ## Use your workbook
 
-Choose **Settings → Import file** and select the expense tracker workbook or a Folio JSON backup. Review the entry count before replacing the current ledger. Folio reads the Expenses, Income and Lists worksheets locally. New transactions, list changes and reports live in Folio. Export a backup from Settings to keep a portable copy.
+Choose **Settings → Import file** and select the expense tracker workbook or a Folio JSON backup. Review the entry count before replacing the current ledger. Folio reads the Expenses, Income and Lists worksheets locally and uses the year and month selected on Summary. The month picker and chart also save the reporting month to the ledger. Connected devices use that selection when they sync. New transactions, list changes and reports live in Folio. Export a backup from Settings to keep a portable copy.
 
 ## Calculations
 
@@ -30,7 +30,7 @@ The private repository holds the ledger and its revision history. Restrict it to
 
 **Synced** means Folio successfully checked or saved the shared revision. **Sync pending** and **Offline** mean changes can still be present only in that browser. Keep the browser data until sync finishes, or download a backup from Settings before clearing it.
 
-If the public site is unavailable, sign in to your private GitHub repository and select **Code → Download ZIP**. To recover an earlier revision, browse the repository at the corresponding commit and download that ZIP. Open a saved copy of the standalone `index.html` and use **Settings → Import file** to restore the ZIP or an exported JSON backup. For independent recovery with standard tools, extract the ZIP. A version 1 `folio-ledger.json` contains the full ledger. For a segmented ledger, concatenate the bytes of the files in `folio-ledger-parts/` in ascending filename order to obtain the same UTF-8 ledger JSON. Review the count before confirming. Import into a disconnected browser profile to inspect a backup independently.
+If the public site is unavailable, sign in to your private GitHub repository and select **Code → Download ZIP**. To recover an earlier revision, browse the repository at the corresponding commit and download that ZIP. Open a saved copy of the standalone `index.html` and use **Settings → Import file** to restore the ZIP or an exported JSON backup. For independent recovery with standard tools, extract the ZIP. A `folio-ledger.json` containing an `entries` array holds the full ledger. For a segmented ledger, concatenate the bytes of the files in `folio-ledger-parts/` in ascending filename order to obtain the same UTF-8 ledger JSON. Review the count before confirming. Import into a disconnected browser profile to inspect a backup independently.
 
 For a separate recovery copy, keep a dated JSON backup after large changes and periodically between them. Store it privately outside your browser and GitHub account. Each backup contains readable financial records. GitHub access tokens expire independently of the ledger. Update an expired token in Settings and reconnect any paired devices that used it.
 
