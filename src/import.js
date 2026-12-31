@@ -1,14 +1,15 @@
-// Read the small set of Open XML parts used by this workbook. All processing is local.
-async function workbookParts(file) {
+// Excel workbooks and GitHub repository backups both use ZIP archives.
+async function archiveParts(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(bytes.buffer);
   const u16 = (p) => view.getUint16(p, true),
     u32 = (p) => view.getUint32(p, true);
+  if (bytes.length < 22) throw Error("Choose a valid ZIP archive.");
   let end = bytes.length - 22;
   while (end >= Math.max(0, bytes.length - 65557) && u32(end) !== 0x06054b50)
     end--;
   if (end < 0 || u32(end) !== 0x06054b50)
-    throw Error("Choose an Excel .xlsx workbook.");
+    throw Error("Choose a valid ZIP archive.");
   const parts = new Map(),
     decode = new TextDecoder();
   let pos = u32(end + 16);
@@ -23,21 +24,52 @@ async function workbookParts(file) {
     });
     pos += 46 + u16(pos + 28) + u16(pos + 30) + u16(pos + 32);
   }
-  return async function xml(name) {
+  async function readBytes(name, maximum) {
     const part = parts.get(name);
     if (!part) return null;
-    if (part.raw > 25 * 1024 * 1024)
-      throw Error("This worksheet is too large to import.");
+    if (part.raw > maximum)
+      throw Error("The file in this archive exceeds its expected size.");
     const begin =
       part.offset + 30 + u16(part.offset + 26) + u16(part.offset + 28);
     const blob = new Blob([bytes.subarray(begin, begin + part.size)]);
-    let source;
-    if (part.method === 0) source = await blob.text();
-    else if (part.method === 8)
-      source = await new Response(
+    if (part.method === 0) return new Uint8Array(await blob.arrayBuffer());
+    if (part.method !== 8) throw Error("Unsupported ZIP compression.");
+    return new Uint8Array(
+      await new Response(
         blob.stream().pipeThrough(new DecompressionStream("deflate-raw")),
-      ).text();
-    else throw Error("Unsupported Excel compression.");
+      ).arrayBuffer(),
+    );
+  }
+  return { names: [...parts.keys()], readBytes };
+}
+async function importRepository(file) {
+  const zip = await archiveParts(file);
+  const roots = zip.names.filter((name) =>
+    /^(?:[^/]+\/)?folio-ledger\.json$/.test(name),
+  );
+  if (roots.length !== 1)
+    throw Error("Choose a ZIP downloaded from your private Folio repository.");
+  const path = roots[0],
+    prefix = path.slice(0, -dataPath.length);
+  const obj = JSON.parse(
+    new TextDecoder().decode(await zip.readBytes(path, Infinity)),
+  );
+  if (obj.format !== storageFormat) return checkBook(obj);
+  return assembleParts(obj, async (i) => {
+    const part = await zip.readBytes(
+      prefix + partsDirectory + "/" + partName(i),
+      partBytes,
+    );
+    if (!part) throw Error("The repository ZIP is missing a ledger part.");
+    return part;
+  });
+}
+async function workbookParts(file) {
+  const zip = await archiveParts(file);
+  return async function xml(name) {
+    const bytes = await zip.readBytes(name, 25 * 1024 * 1024);
+    if (!bytes) return null;
+    const source = new TextDecoder().decode(bytes);
     const doc = new DOMParser().parseFromString(source, "application/xml");
     if (doc.querySelector("parsererror"))
       throw Error("The workbook contains an unreadable worksheet.");

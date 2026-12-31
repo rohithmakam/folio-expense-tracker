@@ -8,6 +8,7 @@ const files = [
   "merge.js",
   "sync.js",
   "pair.js",
+  "storage.js",
   "app.js",
 ];
 const scripts = (await Promise.all(files.map(read))).join("\n");

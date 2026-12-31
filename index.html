@@ -3295,17 +3295,18 @@ function grouped(rows, names) {
   return [...sums].sort((a, b) => b[1] - a[1]);
 }
 
-// Read the small set of Open XML parts used by this workbook. All processing is local.
-async function workbookParts(file) {
+// Excel workbooks and GitHub repository backups both use ZIP archives.
+async function archiveParts(file) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(bytes.buffer);
   const u16 = (p) => view.getUint16(p, true),
     u32 = (p) => view.getUint32(p, true);
+  if (bytes.length < 22) throw Error("Choose a valid ZIP archive.");
   let end = bytes.length - 22;
   while (end >= Math.max(0, bytes.length - 65557) && u32(end) !== 0x06054b50)
     end--;
   if (end < 0 || u32(end) !== 0x06054b50)
-    throw Error("Choose an Excel .xlsx workbook.");
+    throw Error("Choose a valid ZIP archive.");
   const parts = new Map(),
     decode = new TextDecoder();
   let pos = u32(end + 16);
@@ -3320,21 +3321,52 @@ async function workbookParts(file) {
     });
     pos += 46 + u16(pos + 28) + u16(pos + 30) + u16(pos + 32);
   }
-  return async function xml(name) {
+  async function readBytes(name, maximum) {
     const part = parts.get(name);
     if (!part) return null;
-    if (part.raw > 25 * 1024 * 1024)
-      throw Error("This worksheet is too large to import.");
+    if (part.raw > maximum)
+      throw Error("The file in this archive exceeds its expected size.");
     const begin =
       part.offset + 30 + u16(part.offset + 26) + u16(part.offset + 28);
     const blob = new Blob([bytes.subarray(begin, begin + part.size)]);
-    let source;
-    if (part.method === 0) source = await blob.text();
-    else if (part.method === 8)
-      source = await new Response(
+    if (part.method === 0) return new Uint8Array(await blob.arrayBuffer());
+    if (part.method !== 8) throw Error("Unsupported ZIP compression.");
+    return new Uint8Array(
+      await new Response(
         blob.stream().pipeThrough(new DecompressionStream("deflate-raw")),
-      ).text();
-    else throw Error("Unsupported Excel compression.");
+      ).arrayBuffer(),
+    );
+  }
+  return { names: [...parts.keys()], readBytes };
+}
+async function importRepository(file) {
+  const zip = await archiveParts(file);
+  const roots = zip.names.filter((name) =>
+    /^(?:[^/]+\/)?folio-ledger\.json$/.test(name),
+  );
+  if (roots.length !== 1)
+    throw Error("Choose a ZIP downloaded from your private Folio repository.");
+  const path = roots[0],
+    prefix = path.slice(0, -dataPath.length);
+  const obj = JSON.parse(
+    new TextDecoder().decode(await zip.readBytes(path, Infinity)),
+  );
+  if (obj.format !== storageFormat) return checkBook(obj);
+  return assembleParts(obj, async (i) => {
+    const part = await zip.readBytes(
+      prefix + partsDirectory + "/" + partName(i),
+      partBytes,
+    );
+    if (!part) throw Error("The repository ZIP is missing a ledger part.");
+    return part;
+  });
+}
+async function workbookParts(file) {
+  const zip = await archiveParts(file);
+  return async function xml(name) {
+    const bytes = await zip.readBytes(name, 25 * 1024 * 1024);
+    if (!bytes) return null;
+    const source = new TextDecoder().decode(bytes);
     const doc = new DOMParser().parseFromString(source, "application/xml");
     if (doc.querySelector("parsererror"))
       throw Error("The workbook contains an unreadable worksheet.");
@@ -3528,7 +3560,9 @@ function mergeBooks(base, local, cloud, preference) {
 // Access is limited to the private repository the user selects. Each update
 // supplies the previously read blob SHA so GitHub rejects stale writes.
 const dataPath = "folio-ledger.json";
-const syncByteLimit = 950000;
+const partBytes = 512 * 1024;
+const partsDirectory = "folio-ledger-parts";
+const storageFormat = "folio-segmented-v1";
 let connection = null;
 async function github(session, path, options = {}) {
   const response = await fetch(
@@ -3563,6 +3597,7 @@ async function assertPrivate(session) {
   const repo = await github(session, "");
   if (!repo.private)
     throw Error("Select a private repository for your financial records.");
+  return repo;
 }
 function repositoryName(input) {
   if (typeof input !== "string") return "";
@@ -3585,6 +3620,46 @@ async function connectRepo(repo, token) {
   const remote = await readShared(session);
   return { session, remote };
 }
+function decodeBase64(file) {
+  if (file.encoding !== "base64" || typeof file.content !== "string")
+    throw Error("GitHub returned an unreadable ledger file.");
+  return Uint8Array.from(atob(file.content), (ch) => ch.charCodeAt(0));
+}
+function encodeBase64(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binary);
+}
+function partName(i) {
+  return String(i).padStart(10, "0") + ".part";
+}
+function validateIndex(index) {
+  if (
+    index.format !== storageFormat ||
+    !/^[0-9a-f]{40}$/.test(index.tree) ||
+    !Number.isSafeInteger(index.bytes) ||
+    index.bytes < 1 ||
+    index.parts !== Math.ceil(index.bytes / partBytes)
+  )
+    throw Error(
+      "The private ledger index is incomplete. Check its revision history.",
+    );
+  return index;
+}
+async function assembleParts(index, readPart) {
+  validateIndex(index);
+  const decoder = new TextDecoder("utf-8", { fatal: true }),
+    text = [];
+  for (let i = 0; i < index.parts; i++) {
+    const bytes = await readPart(i);
+    if (bytes.length !== Math.min(partBytes, index.bytes - i * partBytes))
+      throw Error("A ledger part is incomplete. Please try again.");
+    text.push(decoder.decode(bytes, { stream: true }));
+  }
+  text.push(decoder.decode());
+  return checkBook(JSON.parse(text.join("")));
+}
 async function readShared(session) {
   let file;
   try {
@@ -3592,31 +3667,154 @@ async function readShared(session) {
   } catch (e) {
     if (e.status !== 404) throw e;
   }
-  if (!file) return null;
-  if (!file.content || file.encoding !== "base64")
-    throw Error("The remote ledger exceeds the supported file size.");
+  if (!file) {
+    session.sha = null;
+    session.index = null;
+    return null;
+  }
   session.sha = file.sha;
-  const json = new TextDecoder().decode(
-    Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0)),
+  if (session.cache?.sha === file.sha) {
+    session.index = session.cache.index;
+    return session.cache.book;
+  }
+  const blob =
+    file.encoding === "base64"
+      ? file
+      : await github(session, "/git/blobs/" + file.sha);
+  const decoded = JSON.parse(new TextDecoder().decode(decodeBase64(blob)));
+  let book;
+  const parts = new Map();
+  session.index = null;
+  if (decoded.format === storageFormat) {
+    const index = validateIndex(decoded);
+    const tree = await github(session, "/git/trees/" + index.tree);
+    if (tree.truncated || tree.tree.length !== index.parts)
+      throw Error("The ledger directory is incomplete.");
+    const files = new Map(tree.tree.map((item) => [item.path, item]));
+    book = await assembleParts(index, async (i) => {
+      const part = files.get(partName(i));
+      if (part?.type !== "blob" || !/^[0-9a-f]{40}$/.test(part.sha))
+        throw Error("Missing ledger part.");
+      const bytes =
+        session.cache?.parts?.get(part.sha) ||
+        parts.get(part.sha) ||
+        decodeBase64(await github(session, "/git/blobs/" + part.sha));
+      parts.set(part.sha, bytes);
+      return bytes;
+    });
+    session.index = index;
+  } else book = checkBook(decoded);
+  session.cache = { sha: file.sha, index: session.index, book, parts };
+  return book;
+}
+function gitRequest(session, path, data, method = "POST") {
+  return github(session, path, { method, body: JSON.stringify(data) });
+}
+async function gitBlobId(bytes) {
+  const prefix = new TextEncoder().encode("blob " + bytes.length + "\0");
+  const data = new Uint8Array(prefix.length + bytes.length);
+  data.set(prefix);
+  data.set(bytes, prefix.length);
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-1", data)),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+async function pushSegmented(session, branch, bytes) {
+  const branchPath = branch.split("/").map(encodeURIComponent).join("/");
+  const head = (await github(session, "/git/ref/heads/" + branchPath)).object
+    .sha;
+  const parent = await github(session, "/git/commits/" + head);
+  const root = await github(session, "/git/trees/" + parent.tree.sha);
+  if (root.truncated)
+    throw Error("GitHub returned an incomplete repository directory.");
+  const file = root.tree.find((item) => item.path === dataPath);
+  if ((file?.sha || null) !== (session.sha || null))
+    throw Object.assign(Error("The shared ledger changed. Folio will retry."), {
+      status: 409,
+    });
+  const prior = root.tree.find((item) => item.path === partsDirectory);
+  if ((prior?.sha || null) !== (session.index?.tree || null))
+    throw Error(
+      "The private ledger parts directory was changed outside Folio. Check the repository history.",
+    );
+  const known = prior
+    ? await github(session, "/git/trees/" + prior.sha)
+    : { tree: [] };
+  const uploaded = new Set(known.tree.map((item) => item.sha));
+  const tree = [];
+  const parts = new Map();
+  for (let start = 0; start < bytes.length; start += partBytes) {
+    const part = bytes.subarray(start, start + partBytes);
+    const sha = await gitBlobId(part);
+    if (!uploaded.has(sha)) {
+      const blob = await gitRequest(session, "/git/blobs", {
+        content: encodeBase64(part),
+        encoding: "base64",
+      });
+      if (blob.sha !== sha)
+        throw Error("GitHub could not verify a ledger part.");
+      uploaded.add(sha);
+    }
+    parts.set(sha, part);
+    tree.push({
+      path: partName(tree.length),
+      mode: "100644",
+      type: "blob",
+      sha,
+    });
+  }
+  const directory = await gitRequest(session, "/git/trees", { tree });
+  const index = {
+    format: storageFormat,
+    tree: directory.sha,
+    bytes: bytes.length,
+    parts: tree.length,
+  };
+  const content = JSON.stringify(index);
+  const rootUpdate = await gitRequest(session, "/git/trees", {
+    base_tree: parent.tree.sha,
+    tree: [
+      { path: dataPath, mode: "100644", type: "blob", content },
+      { path: partsDirectory, mode: "040000", type: "tree", sha: index.tree },
+    ],
+  });
+  const commit = await gitRequest(session, "/git/commits", {
+    message: "Save personal ledger",
+    tree: rootUpdate.sha,
+    parents: [head],
+  });
+  await gitRequest(
+    session,
+    "/git/refs/heads/" + branchPath,
+    { sha: commit.sha, force: false },
+    "PATCH",
   );
-  return checkBook(JSON.parse(json));
+  session.sha = await gitBlobId(new TextEncoder().encode(content));
+  session.index = index;
+  return parts;
 }
 async function pushBook(session, book) {
-  await assertPrivate(session);
-  const bytes = new TextEncoder().encode(JSON.stringify(book));
-  if (bytes.length > syncByteLimit)
-    throw Error(
-      "This ledger exceeds the private sync limit. Download a backup.",
+  const repo = await assertPrivate(session);
+  const bytes = new TextEncoder().encode(JSON.stringify(checkBook(book)));
+  let parts;
+  if (bytes.length > partBytes || session.index) {
+    parts = await pushSegmented(session, repo.default_branch, bytes);
+  } else {
+    const body = {
+      message: "Save personal ledger",
+      content: encodeBase64(bytes),
+    };
+    if (session.sha) body.sha = session.sha;
+    const result = await gitRequest(
+      session,
+      "/contents/" + dataPath,
+      body,
+      "PUT",
     );
-  let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  const body = { message: "Save personal ledger", content: btoa(binary) };
-  if (session.sha) body.sha = session.sha;
-  const result = await github(session, "/contents/" + dataPath, {
-    method: "PUT",
-    body: JSON.stringify(body),
-  });
-  session.sha = result.content.sha;
+    session.sha = result.content.sha;
+  }
+  session.cache = { sha: session.sha, index: session.index, book, parts };
 }
 
 const pairAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -3707,7 +3905,74 @@ async function openPairing(packet, input) {
   return { repo: value.repo, token: value.token };
 }
 
-(function application() {
+// Ledger and merge checkpoint advance together. A revision check prevents a
+// stale tab from replacing newer local edits, including when a device is offline.
+async function openFolioDatabase() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("folio.personal.ledger", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("state");
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+  });
+}
+
+function ledgerTransaction(db, mode, action) {
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("state", mode);
+    const store = transaction.objectStore("state");
+    const read = store.get("revision");
+    let result, failure;
+    read.onsuccess = () => {
+      try {
+        result = action(store, read.result);
+      } catch (error) {
+        failure = error;
+        transaction.abort();
+      }
+    };
+    transaction.oncomplete = () => resolve(result());
+    transaction.onabort = () =>
+      reject(
+        failure ||
+          transaction.error ||
+          Error("Could not save the ledger on this device."),
+      );
+  });
+}
+
+function readDeviceLedger(db, initial) {
+  return ledgerTransaction(
+    db,
+    initial ? "readwrite" : "readonly",
+    (store, revision) => {
+      if (revision === undefined && initial) {
+        const state = initial();
+        revision = crypto.randomUUID();
+        store.put(state.book, "book");
+        store.put(state.base, "base");
+        store.put(revision, "revision");
+      }
+      const book = store.get("book"),
+        base = store.get("base");
+      return () => ({ revision, book: book.result, base: base.result });
+    },
+  );
+}
+
+function writeDeviceLedger(db, expected, updates) {
+  return ledgerTransaction(db, "readwrite", (store, revision) => {
+    if (revision !== expected)
+      throw Error(
+        "Another tab changed this ledger. Reopen the form to review the latest entries.",
+      );
+    for (const [key, value] of Object.entries(updates)) store.put(value, key);
+    const next = crypto.randomUUID();
+    store.put(next, "revision");
+    return () => next;
+  });
+}
+
+(async function application() {
   const $ = (s) => document.querySelector(s);
   const esc = (s) =>
     String(s).replace(
@@ -3735,18 +4000,59 @@ async function openPairing(packet, input) {
     String(today.getMonth() + 1).padStart(2, "0"),
     String(today.getDate()).padStart(2, "0"),
   ].join("-");
-  const key = "folio.ledger.v1";
+  const key = "folio.ledger.v1",
+    baseKey = "folio.sync.checkpoint.v2";
+  const noticeKey = "folio.device.revision";
   let book,
+    db,
+    base = null,
     saved = null,
-    damaged = false,
+    recoveryText = null;
+  let damaged = false,
     busy = false,
     dialogBase = null;
+  function validBase(state) {
+    try {
+      if (state && checkBook(state.book)) return state;
+    } catch {}
+    return null;
+  }
   try {
-    saved = localStorage.getItem(key);
-    book = checkBook(
-      saved ? JSON.parse(saved) : window.FOLIO_INITIAL || newBook(),
-    );
+    db = await openFolioDatabase();
+    let migrated = false,
+      oldBase,
+      oldLedger;
+    const state = await readDeviceLedger(db, () => {
+      recoveryText = oldLedger = localStorage.getItem(key);
+      oldBase = localStorage.getItem(baseKey);
+      let prior = null;
+      try {
+        prior = validBase(JSON.parse(oldBase));
+      } catch {}
+      const initial =
+        recoveryText === null
+          ? window.FOLIO_INITIAL || newBook()
+          : JSON.parse(recoveryText);
+      migrated = true;
+      return { book: checkBook(initial), base: prior };
+    });
+    recoveryText = JSON.stringify(state.book);
+    book = checkBook(state.book);
+    saved = state.revision;
+    base = validBase(state.base);
+    if (migrated && localStorage.getItem(baseKey) === oldBase)
+      localStorage.removeItem(baseKey);
+    if (
+      migrated &&
+      oldLedger !== null &&
+      localStorage.getItem(key) === oldLedger
+    )
+      localStorage.removeItem(key);
+    recoveryText = null;
   } catch {
+    try {
+      recoveryText ??= localStorage.getItem(key);
+    } catch {}
     book = newBook();
     damaged = true;
   }
@@ -3843,8 +4149,7 @@ async function openPairing(packet, input) {
       `</div><div class="axis">${MONTHS.map((m) => `<span>${m}</span>`).join("")}</div><div class="legend"><span><i class="sw green"></i>Income</span><span><i class="sw orange"></i>Personal expenses</span></div>`
     );
   }
-  const accessKey = "folio.sync.device.v2",
-    baseKey = "folio.sync.checkpoint.v2";
+  const accessKey = "folio.sync.device.v2";
   let syncLabel = "On this device",
     syncDetail = "",
     conflict = null,
@@ -3852,16 +4157,7 @@ async function openPairing(packet, input) {
     retryAt = 0,
     failures = 0;
   function checkpoint() {
-    try {
-      const raw = localStorage.getItem(baseKey);
-      if (!raw) return null;
-      const state = JSON.parse(raw);
-      checkBook(state.book);
-      return state;
-    } catch {
-      // A missing baseline requires an explicit reconnect before any upload.
-      return null;
-    }
+    return base;
   }
   function loadAccess() {
     const raw =
@@ -3902,14 +4198,18 @@ async function openPairing(packet, input) {
     failures = 0;
     retryAt = 0;
   }
-  function rememberBase(session, shared) {
-    const text = JSON.stringify({
-      repo: session.repo,
-      sha: session.sha,
-      book: shared,
-    });
-    if (localStorage.getItem(baseKey) !== text)
-      localStorage.setItem(baseKey, text);
+  async function persist(updates) {
+    if (damaged)
+      throw Error(
+        "Browser storage is unavailable. Recover your ledger before saving changes.",
+      );
+    const next = await writeDeviceLedger(db, saved, updates);
+    saved = next;
+    if ("book" in updates) book = updates.book;
+    if ("base" in updates) base = updates.base;
+    try {
+      localStorage.setItem(noticeKey, next);
+    } catch {}
   }
   function describeVersion(row) {
     if (row == null) return "Deleted";
@@ -3955,10 +4255,7 @@ async function openPairing(packet, input) {
     const cursor = { ...active },
       remote = await readShared(cursor);
     if (!remote) throw Error("The shared ledger file is missing.");
-    const current = () =>
-      connection === active &&
-      before === saved &&
-      localStorage.getItem(key) === saved;
+    const current = () => connection === active && before === saved;
     if (!current() || $("#dialog").open) return;
     const choice =
       resolution &&
@@ -3966,7 +4263,13 @@ async function openPairing(packet, input) {
       resolution.review.local === saved
         ? resolution.side
         : undefined;
-    const result = mergeBooks(base.book, book, remote, choice);
+    const clean =
+      base.sha === cursor.sha &&
+      (active.verifiedRevision === before ||
+        (sameValue(base.book, book) && sameValue(book, remote)));
+    const result = clean
+      ? { book, conflicts: [] }
+      : mergeBooks(base.book, book, remote, choice);
     if (result.conflicts.length && !choice) {
       conflict = { sha: cursor.sha, local: saved, items: result.conflicts };
       setSync(
@@ -3976,15 +4279,22 @@ async function openPairing(packet, input) {
       return;
     }
     conflict = null;
-    if (!sameValue(result.book, remote)) {
+    if (!clean && !sameValue(result.book, remote)) {
       busy = true;
       setSync("Uploading…", "Sending changes to your private ledger.");
       await pushBook(cursor, result.book);
     }
     if (!current()) return;
     const changed = !sameValue(book, result.book);
-    if (changed) saveLocal(result.book);
-    rememberBase(cursor, result.book);
+    if (changed || base.sha !== cursor.sha || !clean) {
+      const updates = {
+        base: { repo: cursor.repo, sha: cursor.sha, book: result.book },
+      };
+      if (changed) updates.book = result.book;
+      await persist(updates);
+    }
+    active.cache = cursor.cache;
+    active.verifiedRevision = saved;
     failures = 0;
     retryAt = 0;
     busy = false;
@@ -4168,7 +4478,7 @@ async function openPairing(packet, input) {
         ? location.origin + location.pathname
         : "https://rohithmakam.github.io/folio-expense-tracker/";
     const sharing = `<article class="card">${cardhead("Share Folio")}<p class="muted">Send this app link to someone who wants their own ledger. Use pairing codes only for your own devices.</p><label class="field">Public app link<input id="share-url" readonly value="${esc(publicUrl)}"></label><button id="copy-public">Copy app link</button></article>`;
-    return `<div class="settings">${syncPanel}<article class="card">${cardhead("Workbook & backups")}<p class="muted">Download a JSON backup to keep all entries and lists outside this browser. Restore it with Import file.</p><p class="hint">${book.entries.length} entries · ${usage} KB of the ${syncByteLimit / 1000} KB sync limit</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div><p class="hint">If Folio is unavailable, download <b>folio-ledger.json</b> from your private repository. ${recoverLink}</p></article>${sharing}${list("categories")}${list("sources")}</div>`;
+    return `<div class="settings">${syncPanel}<article class="card">${cardhead("Workbook & backups")}<p class="muted">Download a JSON backup to keep all entries and lists outside this browser. Restore it with Import file.</p><p class="hint">${book.entries.length} entries · ${usage} KB of ledger data</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div><p class="hint">For recovery without the live site, choose <b>Code → Download ZIP</b> in your private repository. Import that ZIP in a saved copy of Folio. ${recoverLink}</p></article>${sharing}${list("categories")}${list("sources")}</div>`;
   }
   function render() {
     page = location.hash.slice(1);
@@ -4207,27 +4517,14 @@ async function openPairing(packet, input) {
     pageLimit = 100;
     render();
   }
-  function saveLocal(next) {
-    if (damaged)
-      throw Error(
-        "Browser storage is unavailable. Open a new browser profile.",
-      );
-    if (localStorage.getItem(key) !== saved)
-      throw Error(
-        "Another tab changed this ledger. Reload the page before saving.",
-      );
-    const value = JSON.stringify(checkBook(next));
-    localStorage.setItem(key, value);
-    saved = value;
-    book = next;
-  }
+
   async function commit(next) {
     if (busy) throw Error("A save is in progress.");
     if ($("#dialog").open && dialogBase !== saved)
       throw Error(
         "Another tab changed the ledger. Reopen the form to review the latest entries.",
       );
-    saveLocal(next);
+    await persist({ book: checkBook(next) });
     $("#dialog").close();
     render();
     if (connection) {
@@ -4352,11 +4649,11 @@ async function openPairing(packet, input) {
     };
   }
   function exportFile() {
-    if (damaged && saved === null)
+    if (damaged && recoveryText === null)
       throw Error(
         "No readable local ledger is available. Recover the synced file from your private repository.",
       );
-    const contents = damaged ? saved : JSON.stringify(book, null, 2);
+    const contents = damaged ? recoveryText : JSON.stringify(book, null, 2);
     const url = URL.createObjectURL(
       new Blob([contents], { type: "application/json" }),
     );
@@ -4372,17 +4669,19 @@ async function openPairing(packet, input) {
   function importFile() {
     modal(
       "Import a ledger",
-      `<p class="muted">Choose your expense tracker (.xlsx) or a Folio backup (.json).</p><label class="field">Ledger file<input id="file" type="file" accept=".xlsx,.json"></label>`,
+      `<p class="muted">Choose your expense tracker (.xlsx) or a Folio backup (.json or private repository .zip).</p><label class="field">Ledger file<input id="file" type="file" accept=".xlsx,.json,.zip"></label>`,
     );
     $("#file").onchange = async (e) => {
       try {
         const file = e.target.files[0];
         if (!file) return;
-        if (file.size > 20 * 1024 * 1024)
+        if (/\.xlsx$/i.test(file.name) && file.size > 20 * 1024 * 1024)
           throw Error("Choose a workbook smaller than 20 MB.");
         const next = /\.xlsx$/i.test(file.name)
           ? await importExcel(file)
-          : checkBook(JSON.parse(await file.text()));
+          : /\.zip$/i.test(file.name)
+            ? await importRepository(file)
+            : checkBook(JSON.parse(await file.text()));
         const dates = next.entries.map((r) => r.date).sort();
         confirmChange(
           "Import this ledger?",
@@ -4510,17 +4809,22 @@ async function openPairing(packet, input) {
           access.token,
         );
         if (!$("#dialog").open || !f.isConnected) return;
-        function finish(mode) {
-          if (start !== saved || localStorage.getItem(key) !== saved)
+        async function finish(mode) {
+          if (start !== saved)
             throw Error(
               "Your local ledger changed. Reopen Connect to review it.",
             );
-          if (mode === "load") saveLocal(remote);
-          if (mode !== "resume")
-            rememberBase(
-              session,
-              mode === "combine" ? newBook() : remote || book,
-            );
+          if (mode !== "resume") {
+            const updates = {
+              base: {
+                repo: session.repo,
+                sha: mode === "combine" ? null : session.sha,
+                book: mode === "combine" ? newBook() : remote || book,
+              },
+            };
+            if (mode === "load") updates.book = remote;
+            await persist(updates);
+          }
           join(session, remember);
           $("#dialog").close();
           setSync("Checking…", "Checking for updates.");
@@ -4529,11 +4833,11 @@ async function openPairing(packet, input) {
         }
         const prior = checkpoint();
         if (remote && prior?.repo === session.repo) {
-          finish("resume");
+          await finish("resume");
           return;
         }
         if (remote && (sameValue(book, remote) || sameValue(book, newBook()))) {
-          finish("load");
+          await finish("load");
           return;
         }
         if (remote) {
@@ -4545,9 +4849,9 @@ async function openPairing(packet, input) {
             ["load-shared", "load"],
             ["combine-shared", "combine"],
           ])
-            $("#" + id).onclick = () => {
+            $("#" + id).onclick = async () => {
               try {
-                finish(mode);
+                await finish(mode);
               } catch (e) {
                 showError(e);
               }
@@ -4559,7 +4863,7 @@ async function openPairing(packet, input) {
             "Start sync",
             async () => {
               await pushBook(session, book);
-              finish("created");
+              await finish("created");
             },
           );
       } catch (e) {
@@ -4639,16 +4943,18 @@ async function openPairing(packet, input) {
     }
   });
   window.addEventListener("hashchange", handleRoute);
-  window.addEventListener("storage", (e) => {
-    if (e.key === key && e.newValue) {
-      try {
-        book = checkBook(JSON.parse(e.newValue));
-        saved = e.newValue;
-        conflict = null;
-        render();
-      } catch {
-        tell("Could not read the update from another tab.");
-      }
+  window.addEventListener("storage", async (e) => {
+    if (!db || e.key !== noticeKey || e.newValue === saved) return;
+    try {
+      const state = await readDeviceLedger(db);
+      if (state.revision === saved) return;
+      book = checkBook(state.book);
+      saved = state.revision;
+      base = validBase(state.base);
+      conflict = null;
+      render();
+    } catch {
+      tell("Could not read the update from another tab. Reload Folio.");
     }
   });
   try {

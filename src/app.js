@@ -1,4 +1,4 @@
-(function application() {
+(async function application() {
   const $ = (s) => document.querySelector(s);
   const esc = (s) =>
     String(s).replace(
@@ -26,18 +26,59 @@
     String(today.getMonth() + 1).padStart(2, "0"),
     String(today.getDate()).padStart(2, "0"),
   ].join("-");
-  const key = "folio.ledger.v1";
+  const key = "folio.ledger.v1",
+    baseKey = "folio.sync.checkpoint.v2";
+  const noticeKey = "folio.device.revision";
   let book,
+    db,
+    base = null,
     saved = null,
-    damaged = false,
+    recoveryText = null;
+  let damaged = false,
     busy = false,
     dialogBase = null;
+  function validBase(state) {
+    try {
+      if (state && checkBook(state.book)) return state;
+    } catch {}
+    return null;
+  }
   try {
-    saved = localStorage.getItem(key);
-    book = checkBook(
-      saved ? JSON.parse(saved) : window.FOLIO_INITIAL || newBook(),
-    );
+    db = await openFolioDatabase();
+    let migrated = false,
+      oldBase,
+      oldLedger;
+    const state = await readDeviceLedger(db, () => {
+      recoveryText = oldLedger = localStorage.getItem(key);
+      oldBase = localStorage.getItem(baseKey);
+      let prior = null;
+      try {
+        prior = validBase(JSON.parse(oldBase));
+      } catch {}
+      const initial =
+        recoveryText === null
+          ? window.FOLIO_INITIAL || newBook()
+          : JSON.parse(recoveryText);
+      migrated = true;
+      return { book: checkBook(initial), base: prior };
+    });
+    recoveryText = JSON.stringify(state.book);
+    book = checkBook(state.book);
+    saved = state.revision;
+    base = validBase(state.base);
+    if (migrated && localStorage.getItem(baseKey) === oldBase)
+      localStorage.removeItem(baseKey);
+    if (
+      migrated &&
+      oldLedger !== null &&
+      localStorage.getItem(key) === oldLedger
+    )
+      localStorage.removeItem(key);
+    recoveryText = null;
   } catch {
+    try {
+      recoveryText ??= localStorage.getItem(key);
+    } catch {}
     book = newBook();
     damaged = true;
   }
@@ -134,8 +175,7 @@
       `</div><div class="axis">${MONTHS.map((m) => `<span>${m}</span>`).join("")}</div><div class="legend"><span><i class="sw green"></i>Income</span><span><i class="sw orange"></i>Personal expenses</span></div>`
     );
   }
-  const accessKey = "folio.sync.device.v2",
-    baseKey = "folio.sync.checkpoint.v2";
+  const accessKey = "folio.sync.device.v2";
   let syncLabel = "On this device",
     syncDetail = "",
     conflict = null,
@@ -143,16 +183,7 @@
     retryAt = 0,
     failures = 0;
   function checkpoint() {
-    try {
-      const raw = localStorage.getItem(baseKey);
-      if (!raw) return null;
-      const state = JSON.parse(raw);
-      checkBook(state.book);
-      return state;
-    } catch {
-      // A missing baseline requires an explicit reconnect before any upload.
-      return null;
-    }
+    return base;
   }
   function loadAccess() {
     const raw =
@@ -193,14 +224,18 @@
     failures = 0;
     retryAt = 0;
   }
-  function rememberBase(session, shared) {
-    const text = JSON.stringify({
-      repo: session.repo,
-      sha: session.sha,
-      book: shared,
-    });
-    if (localStorage.getItem(baseKey) !== text)
-      localStorage.setItem(baseKey, text);
+  async function persist(updates) {
+    if (damaged)
+      throw Error(
+        "Browser storage is unavailable. Recover your ledger before saving changes.",
+      );
+    const next = await writeDeviceLedger(db, saved, updates);
+    saved = next;
+    if ("book" in updates) book = updates.book;
+    if ("base" in updates) base = updates.base;
+    try {
+      localStorage.setItem(noticeKey, next);
+    } catch {}
   }
   function describeVersion(row) {
     if (row == null) return "Deleted";
@@ -246,10 +281,7 @@
     const cursor = { ...active },
       remote = await readShared(cursor);
     if (!remote) throw Error("The shared ledger file is missing.");
-    const current = () =>
-      connection === active &&
-      before === saved &&
-      localStorage.getItem(key) === saved;
+    const current = () => connection === active && before === saved;
     if (!current() || $("#dialog").open) return;
     const choice =
       resolution &&
@@ -257,7 +289,13 @@
       resolution.review.local === saved
         ? resolution.side
         : undefined;
-    const result = mergeBooks(base.book, book, remote, choice);
+    const clean =
+      base.sha === cursor.sha &&
+      (active.verifiedRevision === before ||
+        (sameValue(base.book, book) && sameValue(book, remote)));
+    const result = clean
+      ? { book, conflicts: [] }
+      : mergeBooks(base.book, book, remote, choice);
     if (result.conflicts.length && !choice) {
       conflict = { sha: cursor.sha, local: saved, items: result.conflicts };
       setSync(
@@ -267,15 +305,22 @@
       return;
     }
     conflict = null;
-    if (!sameValue(result.book, remote)) {
+    if (!clean && !sameValue(result.book, remote)) {
       busy = true;
       setSync("Uploading…", "Sending changes to your private ledger.");
       await pushBook(cursor, result.book);
     }
     if (!current()) return;
     const changed = !sameValue(book, result.book);
-    if (changed) saveLocal(result.book);
-    rememberBase(cursor, result.book);
+    if (changed || base.sha !== cursor.sha || !clean) {
+      const updates = {
+        base: { repo: cursor.repo, sha: cursor.sha, book: result.book },
+      };
+      if (changed) updates.book = result.book;
+      await persist(updates);
+    }
+    active.cache = cursor.cache;
+    active.verifiedRevision = saved;
     failures = 0;
     retryAt = 0;
     busy = false;
@@ -459,7 +504,7 @@
         ? location.origin + location.pathname
         : "https://rohithmakam.github.io/folio-expense-tracker/";
     const sharing = `<article class="card">${cardhead("Share Folio")}<p class="muted">Send this app link to someone who wants their own ledger. Use pairing codes only for your own devices.</p><label class="field">Public app link<input id="share-url" readonly value="${esc(publicUrl)}"></label><button id="copy-public">Copy app link</button></article>`;
-    return `<div class="settings">${syncPanel}<article class="card">${cardhead("Workbook & backups")}<p class="muted">Download a JSON backup to keep all entries and lists outside this browser. Restore it with Import file.</p><p class="hint">${book.entries.length} entries · ${usage} KB of the ${syncByteLimit / 1000} KB sync limit</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div><p class="hint">If Folio is unavailable, download <b>folio-ledger.json</b> from your private repository. ${recoverLink}</p></article>${sharing}${list("categories")}${list("sources")}</div>`;
+    return `<div class="settings">${syncPanel}<article class="card">${cardhead("Workbook & backups")}<p class="muted">Download a JSON backup to keep all entries and lists outside this browser. Restore it with Import file.</p><p class="hint">${book.entries.length} entries · ${usage} KB of ledger data</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div><p class="hint">For recovery without the live site, choose <b>Code → Download ZIP</b> in your private repository. Import that ZIP in a saved copy of Folio. ${recoverLink}</p></article>${sharing}${list("categories")}${list("sources")}</div>`;
   }
   function render() {
     page = location.hash.slice(1);
@@ -498,27 +543,14 @@
     pageLimit = 100;
     render();
   }
-  function saveLocal(next) {
-    if (damaged)
-      throw Error(
-        "Browser storage is unavailable. Open a new browser profile.",
-      );
-    if (localStorage.getItem(key) !== saved)
-      throw Error(
-        "Another tab changed this ledger. Reload the page before saving.",
-      );
-    const value = JSON.stringify(checkBook(next));
-    localStorage.setItem(key, value);
-    saved = value;
-    book = next;
-  }
+
   async function commit(next) {
     if (busy) throw Error("A save is in progress.");
     if ($("#dialog").open && dialogBase !== saved)
       throw Error(
         "Another tab changed the ledger. Reopen the form to review the latest entries.",
       );
-    saveLocal(next);
+    await persist({ book: checkBook(next) });
     $("#dialog").close();
     render();
     if (connection) {
@@ -643,11 +675,11 @@
     };
   }
   function exportFile() {
-    if (damaged && saved === null)
+    if (damaged && recoveryText === null)
       throw Error(
         "No readable local ledger is available. Recover the synced file from your private repository.",
       );
-    const contents = damaged ? saved : JSON.stringify(book, null, 2);
+    const contents = damaged ? recoveryText : JSON.stringify(book, null, 2);
     const url = URL.createObjectURL(
       new Blob([contents], { type: "application/json" }),
     );
@@ -663,17 +695,19 @@
   function importFile() {
     modal(
       "Import a ledger",
-      `<p class="muted">Choose your expense tracker (.xlsx) or a Folio backup (.json).</p><label class="field">Ledger file<input id="file" type="file" accept=".xlsx,.json"></label>`,
+      `<p class="muted">Choose your expense tracker (.xlsx) or a Folio backup (.json or private repository .zip).</p><label class="field">Ledger file<input id="file" type="file" accept=".xlsx,.json,.zip"></label>`,
     );
     $("#file").onchange = async (e) => {
       try {
         const file = e.target.files[0];
         if (!file) return;
-        if (file.size > 20 * 1024 * 1024)
+        if (/\.xlsx$/i.test(file.name) && file.size > 20 * 1024 * 1024)
           throw Error("Choose a workbook smaller than 20 MB.");
         const next = /\.xlsx$/i.test(file.name)
           ? await importExcel(file)
-          : checkBook(JSON.parse(await file.text()));
+          : /\.zip$/i.test(file.name)
+            ? await importRepository(file)
+            : checkBook(JSON.parse(await file.text()));
         const dates = next.entries.map((r) => r.date).sort();
         confirmChange(
           "Import this ledger?",
@@ -801,17 +835,22 @@
           access.token,
         );
         if (!$("#dialog").open || !f.isConnected) return;
-        function finish(mode) {
-          if (start !== saved || localStorage.getItem(key) !== saved)
+        async function finish(mode) {
+          if (start !== saved)
             throw Error(
               "Your local ledger changed. Reopen Connect to review it.",
             );
-          if (mode === "load") saveLocal(remote);
-          if (mode !== "resume")
-            rememberBase(
-              session,
-              mode === "combine" ? newBook() : remote || book,
-            );
+          if (mode !== "resume") {
+            const updates = {
+              base: {
+                repo: session.repo,
+                sha: mode === "combine" ? null : session.sha,
+                book: mode === "combine" ? newBook() : remote || book,
+              },
+            };
+            if (mode === "load") updates.book = remote;
+            await persist(updates);
+          }
           join(session, remember);
           $("#dialog").close();
           setSync("Checking…", "Checking for updates.");
@@ -820,11 +859,11 @@
         }
         const prior = checkpoint();
         if (remote && prior?.repo === session.repo) {
-          finish("resume");
+          await finish("resume");
           return;
         }
         if (remote && (sameValue(book, remote) || sameValue(book, newBook()))) {
-          finish("load");
+          await finish("load");
           return;
         }
         if (remote) {
@@ -836,9 +875,9 @@
             ["load-shared", "load"],
             ["combine-shared", "combine"],
           ])
-            $("#" + id).onclick = () => {
+            $("#" + id).onclick = async () => {
               try {
-                finish(mode);
+                await finish(mode);
               } catch (e) {
                 showError(e);
               }
@@ -850,7 +889,7 @@
             "Start sync",
             async () => {
               await pushBook(session, book);
-              finish("created");
+              await finish("created");
             },
           );
       } catch (e) {
@@ -930,16 +969,18 @@
     }
   });
   window.addEventListener("hashchange", handleRoute);
-  window.addEventListener("storage", (e) => {
-    if (e.key === key && e.newValue) {
-      try {
-        book = checkBook(JSON.parse(e.newValue));
-        saved = e.newValue;
-        conflict = null;
-        render();
-      } catch {
-        tell("Could not read the update from another tab.");
-      }
+  window.addEventListener("storage", async (e) => {
+    if (!db || e.key !== noticeKey || e.newValue === saved) return;
+    try {
+      const state = await readDeviceLedger(db);
+      if (state.revision === saved) return;
+      book = checkBook(state.book);
+      saved = state.revision;
+      base = validBase(state.base);
+      conflict = null;
+      render();
+    } catch {
+      tell("Could not read the update from another tab. Reload Folio.");
     }
   });
   try {
