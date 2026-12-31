@@ -103,17 +103,21 @@ function yearReport(book, year) {
     rate: 0,
   });
   const months = MONTHS.map(empty);
-  let prior = 0;
+  let previousCardBill = 0;
+  let priorYearsNet = 0;
   for (const row of book.entries) {
     const y = Number(row.date.slice(0, 4)),
       m = Number(row.date.slice(5, 7)) - 1;
-    if (
-      row.type === "expense" &&
-      y === year - 1 &&
-      m === 11 &&
-      row.method === "Credit Card"
-    )
-      prior += row.cents;
+    if (y < year) {
+      priorYearsNet += row.type === "income" ? row.cents : -row.cents;
+      if (
+        y === year - 1 &&
+        m === 11 &&
+        row.type === "expense" &&
+        row.method === "Credit Card"
+      )
+        previousCardBill += row.cents;
+    }
     if (y !== year) continue;
     const s = months[m];
     if (row.type === "income") s.income += row.cents;
@@ -123,15 +127,22 @@ function yearReport(book, year) {
     }
   }
   const annual = empty();
-  const savingsRate = (s) =>
-    s.income > s.family ? s.savings / (s.income - s.family) : 0;
+  function calculateSavings(s) {
+    s.savings = s.cash;
+    s.rate = s.income > 0 ? s.savings / s.income : 0;
+    const afterFamily = s.income - s.family;
+    s.rateAfterFamily = afterFamily > 0 ? s.savings / afterFamily : 0;
+  }
+  // December's card purchases are still unpaid in the opening January balance.
+  let balance = priorYearsNet + previousCardBill;
   for (const s of months) {
-    s.repayment = prior;
-    prior = s.card;
+    s.repayment = previousCardBill;
+    previousCardBill = s.card;
     s.due = s.card;
     s.cash = s.income - s.upi - s.repayment;
-    s.savings = s.income - s.family - s.personal;
-    s.rate = savingsRate(s);
+    calculateSavings(s);
+    balance += s.savings;
+    s.accumulatedSavings = balance;
     for (const key of [
       "income",
       "personal",
@@ -140,12 +151,11 @@ function yearReport(book, year) {
       "card",
       "repayment",
       "cash",
-      "savings",
     ])
       annual[key] += s[key];
   }
   annual.due = months[11].card;
-  annual.rate = savingsRate(annual);
+  calculateSavings(annual);
   return { months, annual };
 }
 function grouped(rows, names) {

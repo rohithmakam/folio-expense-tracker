@@ -8,8 +8,9 @@ Choose **Settings → Import file** and select the expense tracker workbook or a
 
 ## Calculations
 
-- Personal expenses exclude the family contribution category. Net savings equal income less family contributions and personal expenses.
-- Savings rate divides net savings by income after family contributions and returns zero when the denominator is zero or negative.
+- Personal expenses exclude the family contribution category. Net savings equal income less UPI expenses and the previous month’s card bill. UPI expenses include family contributions paid by UPI.
+- Savings rate divides net savings by total income. Savings rate after family uses income less family contributions. Each rate is zero when its denominator is zero or negative. Annual rates use annual totals.
+- Total accumulated savings carry monthly net savings forward from the first recorded transaction through the selected month, including earlier years and months with losses.
 - Blank payment methods default to UPI. Card purchases count toward spending on the purchase date. The next calendar month carries the full assumed card repayment, including January for the preceding December.
 - Net cash remaining equals income less UPI expenses and assumed card repayment. For a full year, the next bill equals December card purchases.
 - Reports use integer paise and present Indian rupees. Renaming the family category keeps its financial treatment.

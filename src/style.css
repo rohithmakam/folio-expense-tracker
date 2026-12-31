@@ -216,7 +216,7 @@ button:disabled {
 }
 .stats {
   display: grid;
-  grid-template-columns: 1.55fr repeat(2, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
 }
 .card {
@@ -635,7 +635,7 @@ h3 {
     gap: 19px;
   }
   .stats {
-    grid-template-columns: 1.3fr 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .card {
     padding: 18px;
@@ -693,13 +693,6 @@ h3 {
   .stat {
     min-height: 134px;
     padding: 15px;
-  }
-  .hero {
-    grid-column: 1/-1;
-    min-height: 145px;
-  }
-  .hero strong {
-    font-size: 37px;
   }
   .stat .eyebrow {
     font-size: 9px;

@@ -138,8 +138,9 @@
     ["income", "Total income"],
     ["personal", "Personal expenses"],
     ["family", "Given to family"],
-    ["savings", "Net savings"],
-    ["rate", "Savings rate"],
+    ["savings", "Net savings after card repayment"],
+    ["rate", "Savings rate", pct],
+    ["rateAfterFamily", "Savings rate after family", pct],
     ["upi", "UPI expenses"],
     ["card", "Credit card spending"],
     ["repayment", "Assumed card repayment"],
@@ -409,7 +410,7 @@
           `<div class="breakrow"><div class="row"><span>${esc(name)}</span><b>${money(n)}</b></div><div class="track"><i style="background:${colors[i]};width:${Math.min(100, Math.abs(n / (s.personal || 1)) * 100)}%"></i></div></div>`,
       )
       .join("");
-    return `<div class="stats">${stat("Net savings", s.savings, pct(s.rate) + " savings rate", "↗", "save")}${stat("Total income", s.income, titleMonth(), "↙")}${stat("Personal expenses", s.personal, "Excludes family contributions", "↗", "out")}</div>
+    return `<div class="stats">${stat("Net savings", s.savings, pct(s.rate) + " of total income", "↗", "save")}${stat("Total accumulated savings", s.accumulatedSavings, "Through " + titleMonth(), "Σ")}${stat("Total income", s.income, titleMonth(), "↙")}${stat("Personal expenses", s.personal, "Excludes family contributions", "↗", "out")}</div>
  <div class="grid2"><article class="card">${cardhead("Income & spending", "Your year, month by month.", `<span class="chip">${year}</span>`)}${barChart(months)}</article><article class="card">${cardhead("Spending breakdown", "Top personal expense categories.")} ${breakdown || blanks("Your categories will appear here as you record expenses.")}</article></div>
  <article class="card panel">${cardhead("Recent entries", titleMonth(), '<a class="btn" href="#ledger">View ledger →</a>')}${rowsTable(rows.slice(0, 5))}${book.entries.length ? "" : "<button data-import>Import workbook</button>"}</article>
  <article class="card panel">${cardhead("Cash flow", "Card purchases are repaid the following month.")}<div class="detail"><span>Net cash remaining</span><b>${money(s.cash)}</b></div><div class="detail"><span>Assumed card repayment</span><b>${money(s.repayment)}</b></div><div class="detail"><span>Card bill due next month</span><b>${money(s.due)}</b></div></article>`;
@@ -475,7 +476,7 @@
       "repayment",
       "cash",
     ];
-    return `<article class="card">${cardhead("Period summary", "Savings use purchase dates. Cash flow uses the month each payment is due.")}<div class="scroll"><table><thead><tr><th>Measure</th><th class="num">${titleMonth()}</th><th class="num">Full year · ${y}</th></tr></thead><tbody>${metrics.map(([k, n]) => `<tr><td>${n}</td><td class="num">${k === "rate" ? pct(s[k]) : money(s[k])}</td><td class="num">${k === "rate" ? pct(annual[k]) : money(annual[k])}</td></tr>`).join("")}</tbody></table></div><p class="hint">Savings rate uses income after family contributions. The full-year next bill is December’s card spending.</p></article>
+    return `<article class="card">${cardhead("Period summary", "Net savings deduct UPI expenses and the previous month’s card bill.")}<div class="detail"><span>Total accumulated savings through ${titleMonth()}</span><b>${money(s.accumulatedSavings)}</b></div><div class="scroll"><table><thead><tr><th>Measure</th><th class="num">${titleMonth()}</th><th class="num">Full year · ${y}</th></tr></thead><tbody>${metrics.map(([k, n, format = money]) => `<tr><td>${n}</td><td class="num">${format(s[k])}</td><td class="num">${format(annual[k])}</td></tr>`).join("")}</tbody></table></div><p class="hint">Savings rate uses total income. The after-family rate uses income less family contributions. The full-year next bill is December’s card spending.</p></article>
  <article class="card panel">${cardhead("Month by month", String(y))}<div class="scroll"><table><thead><tr><th>Month</th>${["Income", "Personal", "Family", "Savings", "UPI", "Card spend", "Repayment", "Net cash"].map((n) => `<th class="num">${n}</th>`).join("")}</tr></thead><tbody>${[...months, annual].map((m, i) => `<tr class="${i === 12 ? "totalrow" : ""}"><td>${MONTHS[i] || "Total"}</td>${cols.map((k) => `<td class="num">${money(m[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></article>
  ${reportGroups(
    "expense",
