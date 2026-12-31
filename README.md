@@ -16,6 +16,8 @@ Choose **Settings → Import file** and select the expense tracker workbook or a
 
 ## Use the same ledger on another device
 
+To share the app with someone who wants their own records, use **Settings → Share Folio → Copy app link**. They open it in their own browser, create their own private repository on GitHub with a README, and connect it with a token restricted to that repository. They can then pair their own devices. A pairing link and its separate code grant access to an existing ledger.
+
 Folio keeps a local copy on each device and shares updates through a separate private GitHub repository. Open **Settings → Connect this device** on the laptop and phone. The connection form links to GitHub's fine-grained token setup. Select only the private data repository and grant Contents read and write access. Use a separate token per device. Selecting **Remember on this personal device** saves the token in that browser between visits. Disconnect removes the browser's saved access. You can revoke a device token in GitHub settings.
 
 An empty browser loads the existing private ledger. When two populated copies differ at first connection, you can combine entries or load the shared copy. Subsequent saves upload automatically. A visible page checks for updates about every ten seconds and when returning to the app. Sync pauses during open entry forms. Offline edits are saved on the device and retried after reconnection. Separate transaction changes merge using the last shared revision. Overlapping edits to the same item open a review in Settings, with both versions available for comparison.
@@ -23,6 +25,14 @@ An empty browser loads the existing private ledger. When two populated copies di
 On a connected device, **Settings → Pair another device** displays a QR code. Scan it with the phone camera, then choose **Show pairing code** on the connected device and enter the code on the phone. Folio accepts a pairing for ten minutes. The QR carries an encrypted copy of the repository credential, unlocked by the separate pairing code. Anyone with both can obtain that credential. Paired devices share the same token and its expiry. To revoke all devices paired with that token, revoke it on GitHub. You can also create a separate device token for independent revocation.
 
 The private repository holds the ledger and its revision history. Restrict it to the intended readers. The data file limit is 950 KB. Users of a fork can specify their own private repository in the connection form.
+
+## Recover a ledger
+
+**Synced** means Folio successfully checked or saved the shared revision. **Sync pending** and **Offline** mean changes can still be present only in that browser. Keep the browser data until sync finishes, or download a backup from Settings before clearing it.
+
+If the public site is unavailable, sign in to GitHub and download `folio-ledger.json` from your private data repository. Its file history provides earlier synced revisions, including the state before an accidental edit. Open a saved copy of the standalone `index.html` in a browser and use **Settings → Import file** to restore the JSON. Review the count before confirming. Import into a disconnected browser profile to inspect a backup independently.
+
+For a separate recovery copy, keep a dated JSON backup after large changes and periodically between them. Store it privately outside your browser and GitHub account. Each backup contains readable financial records. GitHub access tokens expire independently of the ledger. Update an expired token in Settings and reconnect any paired devices that used it.
 
 ## Development
 

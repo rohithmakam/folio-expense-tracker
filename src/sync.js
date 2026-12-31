@@ -1,7 +1,7 @@
 // Access is limited to the private repository the user selects. Each update
 // supplies the previously read blob SHA so GitHub rejects stale writes.
 const dataPath = "folio-ledger.json";
-const defaultRepo = "rohithmakam/folio-private-ledger";
+const syncByteLimit = 950000;
 let connection = null;
 async function github(session, path, options = {}) {
   const response = await fetch(
@@ -37,9 +37,21 @@ async function assertPrivate(session) {
   if (!repo.private)
     throw Error("Select a private repository for your financial records.");
 }
+function repositoryName(input) {
+  if (typeof input !== "string") return "";
+  const name = input
+    .trim()
+    .replace(/^https:\/\/github\.com\//i, "")
+    .replace(/\/$/, "")
+    .replace(/\.git$/i, "");
+  return /^[a-z\d-]+\/[a-z\d_.-]+$/i.test(name) &&
+    ![".", ".."].includes(name.split("/")[1])
+    ? name
+    : "";
+}
 async function connectRepo(repo, token) {
-  repo = repo.trim();
-  if (!/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repo) || !token.trim())
+  repo = repositoryName(repo);
+  if (!repo || !token.trim())
     throw Error("Enter owner/repository and a repository access token.");
   const session = { repo, token: token.trim(), sha: null };
   await assertPrivate(session);
@@ -65,7 +77,7 @@ async function readShared(session) {
 async function pushBook(session, book) {
   await assertPrivate(session);
   const bytes = new TextEncoder().encode(JSON.stringify(book));
-  if (bytes.length > 950000)
+  if (bytes.length > syncByteLimit)
     throw Error(
       "This ledger exceeds the private sync limit. Download a backup.",
     );

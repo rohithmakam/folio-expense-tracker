@@ -3528,7 +3528,7 @@ function mergeBooks(base, local, cloud, preference) {
 // Access is limited to the private repository the user selects. Each update
 // supplies the previously read blob SHA so GitHub rejects stale writes.
 const dataPath = "folio-ledger.json";
-const defaultRepo = "rohithmakam/folio-private-ledger";
+const syncByteLimit = 950000;
 let connection = null;
 async function github(session, path, options = {}) {
   const response = await fetch(
@@ -3564,9 +3564,21 @@ async function assertPrivate(session) {
   if (!repo.private)
     throw Error("Select a private repository for your financial records.");
 }
+function repositoryName(input) {
+  if (typeof input !== "string") return "";
+  const name = input
+    .trim()
+    .replace(/^https:\/\/github\.com\//i, "")
+    .replace(/\/$/, "")
+    .replace(/\.git$/i, "");
+  return /^[a-z\d-]+\/[a-z\d_.-]+$/i.test(name) &&
+    ![".", ".."].includes(name.split("/")[1])
+    ? name
+    : "";
+}
 async function connectRepo(repo, token) {
-  repo = repo.trim();
-  if (!/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repo) || !token.trim())
+  repo = repositoryName(repo);
+  if (!repo || !token.trim())
     throw Error("Enter owner/repository and a repository access token.");
   const session = { repo, token: token.trim(), sha: null };
   await assertPrivate(session);
@@ -3592,7 +3604,7 @@ async function readShared(session) {
 async function pushBook(session, book) {
   await assertPrivate(session);
   const bytes = new TextEncoder().encode(JSON.stringify(book));
-  if (bytes.length > 950000)
+  if (bytes.length > syncByteLimit)
     throw Error(
       "This ledger exceeds the private sync limit. Download a backup.",
     );
@@ -3840,11 +3852,16 @@ async function openPairing(packet, input) {
     retryAt = 0,
     failures = 0;
   function checkpoint() {
-    const raw = localStorage.getItem(baseKey);
-    if (!raw) return null;
-    const state = JSON.parse(raw);
-    checkBook(state.book);
-    return state;
+    try {
+      const raw = localStorage.getItem(baseKey);
+      if (!raw) return null;
+      const state = JSON.parse(raw);
+      checkBook(state.book);
+      return state;
+    } catch {
+      // A missing baseline requires an explicit reconnect before any upload.
+      return null;
+    }
   }
   function loadAccess() {
     const raw =
@@ -4134,7 +4151,24 @@ async function openPairing(packet, input) {
       return `<article class="card">${cardhead(kind === "categories" ? "Expense categories" : "Income sources", "Select a name to rename it across your ledger.")}<div class="wrap">${book[kind].map((v, i) => `<button class="listedit" data-list="${kind}" data-index="${i}">${esc(v)}</button>`).join("")}<button data-list="${kind}" data-index="-1">＋ Add</button></div></article>`;
     }
     const syncPanel = `<article class="card">${cardhead("Device sync", connection ? esc(connection.repo) : "Use the same private ledger on your phone and laptop.")}<p class="muted" id="sync-message">${esc(connection ? syncDetail : "Connect this browser to see changes from your other devices.")}</p><div class="wrap">${connection ? '<button id="review-sync" ' + (conflict ? "" : "hidden") + '>Review conflict</button><button class="primary" id="pair-device">Pair another device</button><button id="refresh">Sync now</button><button id="connect">Update access</button><button id="disconnect">Disconnect</button>' : '<button id="connect" class="primary">Connect this device</button>'}</div></article>`;
-    return `<div class="settings">${syncPanel}<article class="card">${cardhead("Workbook & backups")}<p class="muted">Import your Excel tracker or restore a Folio backup. A backup includes all dates, entries and lists.</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div></article>${list("categories")}${list("sources")}</div>`;
+    const recoveryRepo = repositoryName(
+      connection?.repo || checkpoint()?.repo || "",
+    );
+    const recoverLink = recoveryRepo
+      ? '<a target="_blank" rel="noopener noreferrer" href="https://github.com/' +
+        esc(recoveryRepo) +
+        '">Open private repository ↗</a>'
+      : "";
+    const bytes = new TextEncoder().encode(JSON.stringify(book)).length;
+    const usage = (bytes / 1000).toLocaleString("en", {
+      maximumFractionDigits: 1,
+    });
+    const publicUrl =
+      location.protocol === "https:"
+        ? location.origin + location.pathname
+        : "https://rohithmakam.github.io/folio-expense-tracker/";
+    const sharing = `<article class="card">${cardhead("Share Folio")}<p class="muted">Send this app link to someone who wants their own ledger. Use pairing codes only for your own devices.</p><label class="field">Public app link<input id="share-url" readonly value="${esc(publicUrl)}"></label><button id="copy-public">Copy app link</button></article>`;
+    return `<div class="settings">${syncPanel}<article class="card">${cardhead("Workbook & backups")}<p class="muted">Download a JSON backup to keep all entries and lists outside this browser. Restore it with Import file.</p><p class="hint">${book.entries.length} entries · ${usage} KB of the ${syncByteLimit / 1000} KB sync limit</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div><p class="hint">If Folio is unavailable, download <b>folio-ledger.json</b> from your private repository. ${recoverLink}</p></article>${sharing}${list("categories")}${list("sources")}</div>`;
   }
   function render() {
     page = location.hash.slice(1);
@@ -4318,12 +4352,20 @@ async function openPairing(packet, input) {
     };
   }
   function exportFile() {
+    if (damaged && saved === null)
+      throw Error(
+        "No readable local ledger is available. Recover the synced file from your private repository.",
+      );
+    const contents = damaged ? saved : JSON.stringify(book, null, 2);
     const url = URL.createObjectURL(
-      new Blob([JSON.stringify(book, null, 2)], { type: "application/json" }),
+      new Blob([contents], { type: "application/json" }),
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "folio-backup-" + isoToday + ".json";
+    a.download =
+      (damaged ? "folio-unreadable-copy-" : "folio-backup-") +
+      isoToday +
+      ".json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -4420,25 +4462,35 @@ async function openPairing(packet, input) {
     bindConnection(f, () => openPairing(packet, f.elements.code.value));
   }
   function syncDialog() {
-    const defaultName = connection?.repo || defaultRepo;
-    const tokenUrl =
-      "https://github.com/settings/personal-access-tokens/new?" +
-      new URLSearchParams({
-        name:
-          "Folio device " +
-          new Date().toISOString().slice(0, 10) +
-          " " +
-          crypto.randomUUID().slice(0, 4),
-        description: "Sync my private Folio ledger",
-        target_name: defaultName.split("/")[0],
-        contents: "write",
-        expires_in: "90",
-      });
+    const remembered = connection?.repo || checkpoint()?.repo || "";
+    const tokenSettings =
+      "https://github.com/settings/personal-access-tokens/new";
+    const tokenParameters = new URLSearchParams({
+      name:
+        "Folio device " +
+        new Date().toISOString().slice(0, 10) +
+        " " +
+        crypto.randomUUID().slice(0, 4),
+      description: "Sync my private Folio ledger",
+      contents: "write",
+      expires_in: "90",
+    });
     modal(
       "Connect this device",
-      `<p class="muted">Give this browser access to your private ledger.</p><form id="syncForm"><label class="field">Private repository<input name="repo" value="${esc(defaultName)}" required></label><p class="hint"><a href="${esc(tokenUrl)}" target="_blank" rel="noopener noreferrer">Create a device token on GitHub ↗</a>. Under <b>Only select repositories</b>, choose your private ledger. Grant <b>Contents · Read and write</b>, generate the token, and paste it below.</p><label class="field">GitHub device token<input name="token" type="password" autocomplete="off" required></label><label class="trust"><input name="remember" type="checkbox"> Remember on this personal device</label><small class="sync-help">Remembering saves the token in this browser between visits. Disconnect to remove it.</small><div class="end"><button type="button" data-close>Cancel</button><button class="primary">Connect</button></div></form>`,
+      `<form id="syncForm"><p class="muted">Use a private repository in your own GitHub account to sync your devices.</p><p class="hint">New to Folio? <a href="https://github.com/new?name=folio-private-ledger" target="_blank" rel="noopener noreferrer">Create a repository ↗</a>, choose <b>Private</b> and add a README. Then paste its address below.</p><label class="field">Your private repository<input name="repo" value="${esc(remembered)}" placeholder="your-username/folio-private-ledger" autocapitalize="none" spellcheck="false" required></label><p class="hint"><span id="token-step">Enter your repository to set up a device token.</span><span id="token-details" hidden><a id="token-link" target="_blank" rel="noopener noreferrer">Create a device token on GitHub ↗</a>. Choose <b>Only select repositories</b>, select this ledger, grant <b>Contents · Read and write</b>, then paste the token below.</span></p><label class="field">GitHub device token<input name="token" type="password" autocomplete="off" required></label><label class="trust"><input name="remember" type="checkbox"> Remember on this personal device</label><small class="sync-help">Remembering saves the token in this browser between visits. Disconnect to remove it.</small><div class="end"><button type="button" data-close>Cancel</button><button class="primary">Connect</button></div></form>`,
     );
     const f = $("#syncForm");
+    function updateTokenLink() {
+      const repo = repositoryName(f.elements.repo.value);
+      $("#token-step").hidden = !!repo;
+      $("#token-details").hidden = !repo;
+      if (repo) {
+        tokenParameters.set("target_name", repo.split("/")[0]);
+        $("#token-link").href = tokenSettings + "?" + tokenParameters;
+      } else $("#token-link").removeAttribute("href");
+    }
+    f.elements.repo.addEventListener("input", updateTokenLink);
+    updateTokenLink();
     bindConnection(f, () => ({
       repo: f.elements.repo.value,
       token: f.elements.token.value,
@@ -4536,7 +4588,17 @@ async function openPairing(packet, input) {
       return;
     }
     try {
-      if (b.dataset.edit) openEntry(b.dataset.edit);
+      if (b.id === "copy-public") {
+        const input = $("#share-url");
+        try {
+          await navigator.clipboard.writeText(input.value);
+          tell("Public app link copied.");
+        } catch {
+          input.focus();
+          input.select();
+          tell("Copy the selected app link.");
+        }
+      } else if (b.dataset.edit) openEntry(b.dataset.edit);
       else if (b.dataset.month)
         setPeriod(period.slice(0, 5) + b.dataset.month.padStart(2, "0"));
       else if (b.dataset.type) {
