@@ -1,0 +1,584 @@
+(function application() {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) =>
+    String(s).replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const money = (n) =>
+    new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      minimumFractionDigits: n % 100 ? 2 : 0,
+      maximumFractionDigits: 2,
+    }).format(n / 100);
+  const pct = (n) => (n * 100).toFixed(1) + "%";
+  const today = new Date();
+  const isoToday = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
+  const key = "folio.ledger.v1";
+  let book,
+    saved = null,
+    damaged = false,
+    busy = false,
+    dialogBase = null;
+  try {
+    saved = localStorage.getItem(key);
+    book = checkBook(
+      saved ? JSON.parse(saved) : window.FOLIO_INITIAL || newBook(),
+    );
+  } catch {
+    book = newBook();
+    damaged = true;
+  }
+  let period = window.FOLIO_PERIOD || isoToday.slice(0, 7);
+  let page,
+    typeFilter = "all",
+    search = "",
+    methodFilter = "",
+    scope = "month",
+    pageLimit = 100;
+  $("#period").value = period;
+  function tell(message) {
+    const t = $("#toast");
+    t.textContent = message;
+    t.hidden = false;
+    clearTimeout(t.timer);
+    t.timer = setTimeout(() => (t.hidden = true), 6500);
+  }
+  function heading(name, body) {
+    return `<div class="dialoghead"><h2>${name}</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>${body}<p class="error" id="dialogerror" role="alert"></p>`;
+  }
+  function modal(name, body) {
+    dialogBase = saved;
+    $("#modal").innerHTML = heading(name, body);
+    if (!$("#dialog").open) $("#dialog").showModal();
+  }
+  function options(items, selected) {
+    return items
+      .map(
+        (v) =>
+          `<option ${v === selected ? "selected" : ""} value="${esc(v)}">${esc(v)}</option>`,
+      )
+      .join("");
+  }
+  function cardhead(name, sub = "", extra = "") {
+    return `<div class="cardhead"><div><h2>${name}</h2>${sub ? `<p class="sub">${sub}</p>` : ""}</div>${extra}</div>`;
+  }
+  function blanks(note) {
+    return `<p class="empty">${note}</p>`;
+  }
+  function titleMonth() {
+    return new Date(period + "-15T12:00:00").toLocaleDateString("en-IN", {
+      month: "long",
+      year: "numeric",
+    });
+  }
+  function currentRows(unit = "month") {
+    return book.entries
+      .filter((r) =>
+        r.date.startsWith(
+          unit === "month" ? period : unit === "year" ? period.slice(0, 4) : "",
+        ),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  }
+  const metrics = [
+    ["income", "Total income"],
+    ["personal", "Personal expenses"],
+    ["family", "Given to family"],
+    ["savings", "Net savings"],
+    ["rate", "Savings rate"],
+    ["upi", "UPI expenses"],
+    ["card", "Credit card spending"],
+    ["repayment", "Assumed card repayment"],
+    ["cash", "Net cash remaining"],
+    ["due", "Card bill due next month"],
+  ];
+  function rowsTable(rows) {
+    if (!rows.length) return blanks("No entries in this view.");
+    return (
+      `<div class="scroll"><table><thead><tr><th>Date</th><th>Entry</th><th>Method</th><th class="num">Amount</th><th><span class="sr">Actions</span></th></tr></thead><tbody>` +
+      rows
+        .map(
+          (r) =>
+            `<tr><td>${esc(new Date(r.date + "T12:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" }))}</td><td class="entrydesc"><b>${esc(r.note || r.group)}</b><small>${esc(r.group)}</small></td><td><span class="pill">${esc(r.type === "income" ? "Income" : r.method)}</span></td><td class="num money ${r.type === "income" ? "positive" : ""}">${r.type === "income" ? "+" : "−"}${money(r.cents)}</td><td class="num"><button class="textbtn" data-edit="${esc(r.id)}" aria-label="Edit ${esc(r.note || r.group)}">Edit</button></td></tr>`,
+        )
+        .join("") +
+      "</tbody></table></div>"
+    );
+  }
+  function stat(title, num, detail, symbol, kind = "") {
+    return `<article class="card stat ${kind === "save" ? "hero" : ""}"><span class="eyebrow"><i class="symbol ${kind}" aria-hidden="true">${symbol}</i>${title}</span><strong>${money(num)}</strong><small>${detail}</small></article>`;
+  }
+  function barChart(months) {
+    const max = Math.max(1, ...months.flatMap((s) => [s.income, s.personal]));
+    return (
+      `<div class="chart" aria-label="Monthly income and personal expenses">` +
+      months
+        .map(
+          (s, i) =>
+            `<button class="monthcol ${i + 1 === +period.slice(5) ? "chosen" : ""}" data-month="${i + 1}" title="${MONTHS[i]} · Income ${money(s.income)} · Personal expenses ${money(s.personal)}" aria-label="View ${MONTHS[i]}, income ${money(s.income)}, personal expenses ${money(s.personal)}"><span class="bar green" style="height:${(Math.max(0, s.income) / max) * 96}%"></span><span class="bar orange" style="height:${(Math.max(0, s.personal) / max) * 96}%"></span></button>`,
+        )
+        .join("") +
+      `</div><div class="axis">${MONTHS.map((m) => `<span>${m}</span>`).join("")}</div><div class="legend"><span><i class="sw green"></i>Income</span><span><i class="sw orange"></i>Personal expenses</span></div>`
+    );
+  }
+  function overview() {
+    const year = +period.slice(0, 4),
+      { months } = yearReport(book, year),
+      s = months[+period.slice(5) - 1],
+      rows = currentRows();
+    const groups = grouped(
+      rows.filter((r) => r.type === "expense" && r.group !== book.family),
+      book.categories.filter((c) => c !== book.family),
+    )
+      .filter(([, n]) => n !== 0)
+      .slice(0, 4);
+    const colors = ["#48785b", "#a0ab66", "#ce8f65", "#93a99b"];
+    const breakdown = groups
+      .map(
+        ([name, n], i) =>
+          `<div class="breakrow"><div class="row"><span>${esc(name)}</span><b>${money(n)}</b></div><div class="track"><i style="background:${colors[i]};width:${Math.min(100, Math.abs(n / (s.personal || 1)) * 100)}%"></i></div></div>`,
+      )
+      .join("");
+    return `<div class="stats">${stat("Net savings", s.savings, pct(s.rate) + " savings rate", "↗", "save")}${stat("Total income", s.income, titleMonth(), "↙")}${stat("Personal expenses", s.personal, "Excludes family contributions", "↗", "out")}</div>
+ <div class="grid2"><article class="card">${cardhead("Income & spending", "Your year, month by month.", `<span class="chip">${year}</span>`)}${barChart(months)}</article><article class="card">${cardhead("Spending breakdown", "Top personal expense categories.")} ${breakdown || blanks("Your categories will appear here as you record expenses.")}</article></div>
+ <article class="card panel">${cardhead("Recent entries", titleMonth(), '<a class="btn" href="#ledger">View ledger →</a>')}${rowsTable(rows.slice(0, 5))}${book.entries.length ? "" : "<button data-import>Import workbook</button>"}</article>
+ <article class="card panel">${cardhead("Cash flow", "Card purchases are repaid the following month.")}<div class="detail"><span>Net cash remaining</span><b>${money(s.cash)}</b></div><div class="detail"><span>Assumed card repayment</span><b>${money(s.repayment)}</b></div><div class="detail"><span>Card bill due next month</span><b>${money(s.due)}</b></div></article>`;
+  }
+  function results() {
+    const rows = currentRows(scope).filter(
+      (r) =>
+        (typeFilter === "all" || r.type === typeFilter) &&
+        (!methodFilter || r.method === methodFilter) &&
+        [r.date, r.note, r.group, r.method]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+    );
+    return `<p class="muted">${rows.length} ${rows.length === 1 ? "entry" : "entries"}</p>${rowsTable(rows.slice(0, pageLimit))}${rows.length > pageLimit ? '<button id="more">Show more entries</button>' : ""}`;
+  }
+  function ledger() {
+    return `<article class="card">${cardhead("Transactions", "Record income, UPI payments and credit card purchases.")}<div class="tabs">${["all", "expense", "income"].map((t, i) => `<button data-type="${t}" aria-pressed="${typeFilter === t}">${["All entries", "Expenses", "Income"][i]}</button>`).join("")}</div><div class="toolbar"><input id="search" type="search" value="${esc(search)}" placeholder="Search notes or categories" aria-label="Search entries"><select id="scope" aria-label="Date range">${[
+      ["month", "Selected month"],
+      ["year", "Selected year"],
+      ["all", "All dates"],
+    ]
+      .map(
+        ([v, l]) =>
+          `<option value="${v}" ${v === scope ? "selected" : ""}>${l}</option>`,
+      )
+      .join(
+        "",
+      )}</select><select id="methodfilter" aria-label="Filter payment method"><option value="">All methods</option>${options(["UPI", "Credit Card"], methodFilter)}</select></div><div id="results">${results()}</div></article>`;
+  }
+  function reports() {
+    const y = +period.slice(0, 4),
+      { months, annual } = yearReport(book, y),
+      s = months[+period.slice(5) - 1];
+    function reportGroups(type, names) {
+      const clean = (rows) =>
+        rows.filter(
+          (r) =>
+            r.type === type && (type !== "expense" || r.group !== book.family),
+        );
+      const mo = new Map(grouped(clean(currentRows()), names)),
+        yr = new Map(grouped(clean(currentRows("year")), names));
+      const totalM = [...mo.values()].reduce((a, b) => a + b, 0),
+        totalY = [...yr.values()].reduce((a, b) => a + b, 0);
+      return (
+        `<article class="card widecard">${cardhead(type === "income" ? "Income by source" : "Personal expenses by category")}<div class="scroll"><table><thead><tr><th>${type === "income" ? "Source" : "Category"}</th><th class="num">Month</th><th class="num">Share</th><th class="num">Year</th><th class="num">Share</th></tr></thead><tbody>` +
+        names
+          .map(
+            (n) =>
+              `<tr><td>${esc(n)}</td><td class="num">${money(mo.get(n))}</td><td class="num">${pct(totalM ? mo.get(n) / totalM : 0)}</td><td class="num">${money(yr.get(n))}</td><td class="num">${pct(totalY ? yr.get(n) / totalY : 0)}</td></tr>`,
+          )
+          .join("") +
+        `<tr class="totalrow"><td>Total</td><td class="num">${money(totalM)}</td><td></td><td class="num">${money(totalY)}</td><td></td></tr></tbody></table></div></article>`
+      );
+    }
+    const cols = [
+      "income",
+      "personal",
+      "family",
+      "savings",
+      "upi",
+      "card",
+      "repayment",
+      "cash",
+    ];
+    return `<article class="card">${cardhead("Period summary", "Savings use purchase dates. Cash flow uses the month each payment is due.")}<div class="scroll"><table><thead><tr><th>Measure</th><th class="num">${titleMonth()}</th><th class="num">Full year · ${y}</th></tr></thead><tbody>${metrics.map(([k, n]) => `<tr><td>${n}</td><td class="num">${k === "rate" ? pct(s[k]) : money(s[k])}</td><td class="num">${k === "rate" ? pct(annual[k]) : money(annual[k])}</td></tr>`).join("")}</tbody></table></div><p class="hint">Savings rate uses income after family contributions. The full-year next bill is December’s card spending.</p></article>
+ <article class="card panel">${cardhead("Month by month", String(y))}<div class="scroll"><table><thead><tr><th>Month</th>${["Income", "Personal", "Family", "Savings", "UPI", "Card spend", "Repayment", "Net cash"].map((n) => `<th class="num">${n}</th>`).join("")}</tr></thead><tbody>${[...months, annual].map((m, i) => `<tr class="${i === 12 ? "totalrow" : ""}"><td>${MONTHS[i] || "Total"}</td>${cols.map((k) => `<td class="num">${money(m[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></article>
+ ${reportGroups(
+   "expense",
+   book.categories.filter((n) => n !== book.family),
+ )}${reportGroups("income", book.sources)}`;
+  }
+  function settings() {
+    function list(kind) {
+      return `<article class="card">${cardhead(kind === "categories" ? "Expense categories" : "Income sources", "Select a name to rename it across your ledger.")}<div class="wrap">${book[kind].map((v, i) => `<button class="listedit" data-list="${kind}" data-index="${i}">${esc(v)}</button>`).join("")}<button data-list="${kind}" data-index="-1">＋ Add</button></div></article>`;
+    }
+    return `<div class="settings"><article class="card">${cardhead("Workbook & backups")}<p class="muted">Import your Excel tracker or restore a Folio backup. A backup includes all dates, entries and lists.</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div></article><article class="card">${cardhead("Device sync", connection ? "Connected to " + esc(connection.repo) : "Keep a shared ledger in your own private GitHub repository.")}<p class="muted">${connection ? "Edits save to the connected repository. Refresh to pick up another device’s edits." : "Connect the same private data repository on each device. Until connected, edits are saved in this browser."}</p><div class="wrap">${connection ? '<button id="refresh">Refresh from cloud</button><button id="disconnect">Disconnect</button>' : '<button id="connect">Connect private ledger</button>'}</div></article>${list("categories")}${list("sources")}</div>`;
+  }
+  function render() {
+    page = location.hash.slice(1);
+    if (!["overview", "ledger", "reports", "settings"].includes(page))
+      page = "overview";
+    $("#title").textContent = {
+      overview: "Monthly overview",
+      ledger: "Transaction ledger",
+      reports: "Financial reports",
+      settings: "Ledger settings",
+    }[page];
+    for (const a of document.querySelectorAll("nav a")) {
+      if (a.hash === "#" + page) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+    $(".datepick").hidden = page === "settings";
+    $("#status").textContent = busy
+      ? "Saving…"
+      : connection
+        ? "Cloud connected"
+        : "On this device";
+    $("#view").innerHTML = { overview, ledger, reports, settings }[page]();
+    if (page === "overview" && !book.entries.length) {
+      $("#view [data-import]")?.remove();
+      $("#view").insertAdjacentHTML(
+        "afterbegin",
+        '<div class="welcome"><span><b>Bring in your workbook</b><small>Open your Excel tracker to see your entries and reports here.</small></span><button data-import>Import workbook</button></div>',
+      );
+    }
+    if (damaged)
+      $("#view").insertAdjacentHTML(
+        "afterbegin",
+        '<p class="error">Browser storage is unavailable or contains an unreadable ledger. Export a backup before using a new browser profile.</p>',
+      );
+  }
+  function setPeriod(value) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return;
+    period = value;
+    $("#period").value = value;
+    pageLimit = 100;
+    render();
+  }
+  function saveLocal(next) {
+    if (damaged)
+      throw Error(
+        "Browser storage is unavailable. Open a new browser profile.",
+      );
+    if (localStorage.getItem(key) !== saved)
+      throw Error(
+        "Another tab changed this ledger. Reload the page before saving.",
+      );
+    const value = JSON.stringify(checkBook(next));
+    localStorage.setItem(key, value);
+    saved = value;
+    book = next;
+  }
+  async function commit(next) {
+    if (busy) throw Error("A save is in progress.");
+    if ($("#dialog").open && dialogBase !== saved)
+      throw Error(
+        "Another tab changed the ledger. Reopen the form to review the latest entries.",
+      );
+    saveLocal(next);
+    $("#dialog").close();
+    render();
+    if (connection) {
+      busy = true;
+      render();
+      try {
+        await pushBook(connection, book);
+        tell("Saved to your private ledger.");
+      } catch (e) {
+        connection = null;
+        tell("Saved on this device only. " + e.message);
+      } finally {
+        busy = false;
+        render();
+      }
+    } else tell("Saved on this device.");
+  }
+  function openEntry(id, kind, temporary) {
+    const original = id ? book.entries.find((r) => r.id === id) : null;
+    const r = temporary ||
+      original || {
+        date: isoToday.startsWith(period) ? isoToday : period + "-01",
+        type: "expense",
+        note: "",
+        group: book.categories[0],
+        method: "UPI",
+      };
+    const type = kind || r.type;
+    modal(
+      id ? "Edit entry" : "Add entry",
+      `<form id="entryForm"><label class="field">Entry type<select name="type">${["expense", "income"].map((t) => `<option value="${t}" ${type === t ? "selected" : ""}>${t === "income" ? "Income" : "Expense"}</option>`)}</select></label><div class="dual"><label class="field">Date<input name="date" type="date" required value="${esc(r.date)}"></label><label class="field">Amount (₹)<input name="amount" type="number" step=".01" required inputmode="decimal" value="${r.cents == null ? "" : r.cents / 100}"></label></div><label class="field">${type === "income" ? "Income source" : "Expense category"}<select name="group">${options(type === "income" ? book.sources : book.categories, r.group)}</select></label><label class="field">${type === "income" ? "Note" : "What did you spend on?"}<input name="note" value="${esc(r.note)}" placeholder="Optional note"></label>${type === "expense" ? `<label class="field">Payment method<select name="method">${options(["UPI", "Credit Card"], r.method)}</select><small>Record card purchases once. Repayment is calculated next month.</small></label>` : ""}<div class="end">${id ? '<button type="button" id="delete" class="danger">Delete</button>' : ""}<button type="button" data-close>Cancel</button><button class="primary">Save entry</button></div></form>`,
+    );
+    const f = $("#entryForm");
+    f.elements.type.onchange = () =>
+      openEntry(id, f.elements.type.value, {
+        ...r,
+        date: f.elements.date.value,
+        cents: f.elements.amount.value
+          ? Math.round(Number(f.elements.amount.value) * 100)
+          : null,
+        note: f.elements.note.value,
+      });
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const d = Object.fromEntries(new FormData(f));
+        const next = structuredClone(book),
+          row = {
+            id: id || crypto.randomUUID(),
+            type,
+            date: d.date,
+            group: d.group,
+            note: d.note.trim(),
+            cents: Math.round(Number(d.amount) * 100),
+          };
+        if (type === "expense") row.method = d.method;
+        if (id) next.entries[next.entries.findIndex((v) => v.id === id)] = row;
+        else next.entries.push(row);
+        await commit(next);
+        setPeriod(row.date.slice(0, 7));
+      } catch (e) {
+        showError(e);
+      }
+    };
+    if (id)
+      $("#delete").onclick = () =>
+        confirmChange(
+          "Delete this entry?",
+          `${esc(original.note || original.group)} · ${money(original.cents)} · ${original.date}`,
+          "Delete entry",
+          () => {
+            const next = structuredClone(book);
+            next.entries = next.entries.filter((v) => v.id !== id);
+            return commit(next);
+          },
+        );
+  }
+  function showError(e) {
+    if ($("#dialog").open) $("#dialogerror").textContent = e.message;
+    else tell(e.message);
+  }
+  function confirmChange(title, copy, label, action) {
+    modal(
+      title,
+      `<p class="muted">${copy}</p><div class="end"><button data-close>Cancel</button><button class="primary" id="confirm">${label}</button></div>`,
+    );
+    $("#confirm").onclick = async () => {
+      const b = $("#confirm");
+      b.disabled = true;
+      try {
+        await action();
+      } catch (e) {
+        showError(e);
+      } finally {
+        b.disabled = false;
+      }
+    };
+  }
+  function editList(kind, i) {
+    const old = book[kind][i];
+    modal(
+      old ? "Rename item" : "Add item",
+      `<form id="listForm"><label class="field">Name<input name="name" required maxlength="100" value="${esc(old || "")}"></label><div class="end"><button data-close type="button">Cancel</button><button class="primary">Save</button></div></form>`,
+    );
+    $("#listForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const value = e.target.elements.name.value.trim();
+        if (
+          !value ||
+          book[kind].some(
+            (s, j) => j !== i && s.toLowerCase() === value.toLowerCase(),
+          )
+        )
+          throw Error("Choose a unique, non-empty name.");
+        const next = structuredClone(book);
+        if (old) {
+          next[kind][i] = value;
+          for (const r of next.entries)
+            if (
+              r.group === old &&
+              r.type === (kind === "sources" ? "income" : "expense")
+            )
+              r.group = value;
+          if (kind === "categories" && next.family === old) next.family = value;
+        } else next[kind].push(value);
+        await commit(next);
+      } catch (e) {
+        showError(e);
+      }
+    };
+  }
+  function exportFile() {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(book, null, 2)], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "folio-backup-" + isoToday + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function importFile() {
+    modal(
+      "Import a ledger",
+      `<p class="muted">Choose your expense tracker (.xlsx) or a Folio backup (.json).</p><label class="field">Ledger file<input id="file" type="file" accept=".xlsx,.json"></label>`,
+    );
+    $("#file").onchange = async (e) => {
+      try {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 20 * 1024 * 1024)
+          throw Error("Choose a workbook smaller than 20 MB.");
+        const next = /\.xlsx$/i.test(file.name)
+          ? await importExcel(file)
+          : checkBook(JSON.parse(await file.text()));
+        const dates = next.entries.map((r) => r.date).sort();
+        confirmChange(
+          "Import this ledger?",
+          `The file has <b>${next.entries.length} entries</b>. Importing replaces the ${book.entries.length} entries in this ledger${connection ? " and updates the connected private repository" : ""}.`,
+          "Import ledger",
+          async () => {
+            await commit(next);
+            if (dates.length) setPeriod(dates.at(-1).slice(0, 7));
+          },
+        );
+      } catch (e) {
+        showError(e);
+      }
+    };
+  }
+  function syncDialog() {
+    modal(
+      "Connect private ledger",
+      `<p class="muted">Use a separate private GitHub repository. On each device, use a fine-grained token restricted to that repository with Contents read and write access.</p><form id="syncForm"><label class="field">Private repository<input name="repo" placeholder="owner/private-ledger" required></label><label class="field">Fine-grained access token<input name="token" type="password" autocomplete="off" required><small>The token stays in memory until you close or reload this page.</small></label><div class="end"><button type="button" data-close>Cancel</button><button class="primary">Check connection</button></div></form>`,
+    );
+    $("#syncForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector(".primary");
+      btn.disabled = true;
+      try {
+        const d = Object.fromEntries(new FormData(e.target));
+        const { session, remote } = await connectRepo(d.repo, d.token);
+        confirmChange(
+          remote ? "Load private ledger?" : "Start private sync?",
+          remote
+            ? `Load ${remote.entries.length} cloud entries and replace the ${book.entries.length} entries on this device? Download a local backup first if needed.`
+            : `Save ${book.entries.length} entries to ${esc(session.repo)}? People with access to this private repository will be able to read its financial history.`,
+          remote ? "Load & connect" : "Save & connect",
+          async () => {
+            if (remote) saveLocal(remote);
+            else await pushBook(session, book);
+            connection = session;
+            $("#dialog").close();
+            render();
+            tell("Connected to your private ledger.");
+          },
+        );
+      } catch (e) {
+        showError(e);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+  $("#period").onchange = (e) => {
+    setPeriod(e.target.value);
+    $("#period").value = period;
+  };
+  $("#add").onclick = () => {
+    if (!busy) openEntry(null, typeFilter === "income" ? "income" : "expense");
+  };
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.hasAttribute("data-close")) {
+      $("#dialog").close();
+      return;
+    }
+    if (busy) {
+      tell("Finishing the current save.");
+      return;
+    }
+    try {
+      if (b.dataset.edit) openEntry(b.dataset.edit);
+      else if (b.dataset.month)
+        setPeriod(period.slice(0, 5) + b.dataset.month.padStart(2, "0"));
+      else if (b.dataset.type) {
+        typeFilter = b.dataset.type;
+        pageLimit = 100;
+        render();
+      } else if (b.dataset.list) editList(b.dataset.list, +b.dataset.index);
+      else if (b.hasAttribute("data-import")) importFile();
+      else if (b.hasAttribute("data-export")) exportFile();
+      else if (b.id === "more") {
+        pageLimit += 100;
+        $("#results").innerHTML = results();
+      } else if (b.id === "connect") syncDialog();
+      else if (b.id === "disconnect") {
+        connection = null;
+        render();
+        tell("Disconnected. Your device copy is saved.");
+      } else if (b.id === "refresh" && connection) {
+        const session = connection;
+        const localAtStart = saved;
+        const result = await connectRepo(session.repo, session.token);
+        if (!result.remote) throw Error("The cloud ledger is missing.");
+        if (localAtStart !== saved || session !== connection)
+          throw Error("The ledger changed during refresh. Try again.");
+        saveLocal(result.remote);
+        connection = result.session;
+        render();
+        tell("Loaded the latest private ledger.");
+      }
+    } catch (err) {
+      showError(err);
+    }
+  });
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "search") {
+      search = e.target.value;
+      pageLimit = 100;
+      $("#results").innerHTML = results();
+    }
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "scope" || e.target.id === "methodfilter") {
+      scope = $("#scope").value;
+      methodFilter = $("#methodfilter").value;
+      pageLimit = 100;
+      $("#results").innerHTML = results();
+    }
+  });
+  window.addEventListener("hashchange", render);
+  window.addEventListener("storage", (e) => {
+    if (e.key === key && e.newValue) {
+      try {
+        book = checkBook(JSON.parse(e.newValue));
+        saved = e.newValue;
+        connection = null;
+        render();
+        tell("Updated from another tab.");
+      } catch {
+        tell("Could not read the update from another tab.");
+      }
+    }
+  });
+  render();
+})();

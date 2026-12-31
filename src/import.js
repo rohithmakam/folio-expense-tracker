@@ -1,0 +1,152 @@
+// Read the small set of Open XML parts used by this workbook. All processing is local.
+async function workbookParts(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  const u16 = (p) => view.getUint16(p, true),
+    u32 = (p) => view.getUint32(p, true);
+  let end = bytes.length - 22;
+  while (end >= Math.max(0, bytes.length - 65557) && u32(end) !== 0x06054b50)
+    end--;
+  if (end < 0 || u32(end) !== 0x06054b50)
+    throw Error("Choose an Excel .xlsx workbook.");
+  const parts = new Map(),
+    decode = new TextDecoder();
+  let pos = u32(end + 16);
+  for (let i = 0; i < u16(end + 10); i++) {
+    if (u32(pos) !== 0x02014b50) throw Error("The workbook is damaged.");
+    const name = decode.decode(bytes.slice(pos + 46, pos + 46 + u16(pos + 28)));
+    parts.set(name, {
+      offset: u32(pos + 42),
+      size: u32(pos + 20),
+      raw: u32(pos + 24),
+      method: u16(pos + 10),
+    });
+    pos += 46 + u16(pos + 28) + u16(pos + 30) + u16(pos + 32);
+  }
+  return async function xml(name) {
+    const part = parts.get(name);
+    if (!part) return null;
+    if (part.raw > 25 * 1024 * 1024)
+      throw Error("This worksheet is too large to import.");
+    const begin =
+      part.offset + 30 + u16(part.offset + 26) + u16(part.offset + 28);
+    const blob = new Blob([bytes.subarray(begin, begin + part.size)]);
+    let source;
+    if (part.method === 0) source = await blob.text();
+    else if (part.method === 8)
+      source = await new Response(
+        blob.stream().pipeThrough(new DecompressionStream("deflate-raw")),
+      ).text();
+    else throw Error("Unsupported Excel compression.");
+    const doc = new DOMParser().parseFromString(source, "application/xml");
+    if (doc.querySelector("parsererror"))
+      throw Error("The workbook contains an unreadable worksheet.");
+    return doc;
+  };
+}
+async function importExcel(file) {
+  const xml = await workbookParts(file);
+  const wb = await xml("xl/workbook.xml"),
+    rel = await xml("xl/_rels/workbook.xml.rels");
+  if (!wb || !rel) throw Error("Choose the expense tracker Excel workbook.");
+  const paths = new Map(
+    [...rel.querySelectorAll("Relationship")].map((r) => [
+      r.getAttribute("Id"),
+      r.getAttribute("Target"),
+    ]),
+  );
+  const tabs = new Map(
+    [...wb.querySelectorAll("sheet")].map((s) => [
+      s.getAttribute("name"),
+      paths.get(s.getAttribute("r:id")),
+    ]),
+  );
+  const ss = await xml("xl/sharedStrings.xml");
+  const strings = ss
+    ? [...ss.querySelectorAll("si")].map((x) =>
+        [...x.querySelectorAll("t")].map((t) => t.textContent).join(""),
+      )
+    : [];
+  async function read(name) {
+    if (!tabs.has(name)) throw Error("Missing required worksheet: " + name);
+    const target = new URL(
+      tabs.get(name),
+      "https://workbook.invalid/xl/",
+    ).pathname.slice(1);
+    const sheet = await xml(target);
+    if (!sheet) throw Error("Could not find worksheet " + name);
+    return [...sheet.querySelectorAll("sheetData > row")].map((row) => {
+      const fields = { row: Number(row.getAttribute("r")) };
+      for (const cell of row.querySelectorAll("c")) {
+        const key = cell.getAttribute("r").replace(/\d/g, "");
+        const value = cell.querySelector("v")?.textContent || "";
+        switch (cell.getAttribute("t")) {
+          case "s":
+            fields[key] = strings[Number(value)];
+            break;
+          case "inlineStr":
+            fields[key] = [...cell.querySelectorAll("is t")]
+              .map((t) => t.textContent)
+              .join("");
+            break;
+          default:
+            fields[key] = value;
+        }
+      }
+      return fields;
+    });
+  }
+  const lists = await read("Lists"),
+    book = newBook();
+  book.categories = lists
+    .filter((r) => r.row >= 2 && r.row <= 14 && r.A)
+    .map((r) => r.A);
+  book.family = lists.find((r) => r.row === 3)?.A;
+  book.sources = lists
+    .filter((r) => r.row >= 2 && r.row <= 9 && r.E)
+    .map((r) => r.E);
+  const is1904 = ["1", "true"].includes(
+    wb.querySelector("workbookPr")?.getAttribute("date1904"),
+  );
+  for (const type of ["expense", "income"]) {
+    const tab = type === "expense" ? "Expenses" : "Income";
+    for (const r of await read(tab)) {
+      if (r.row < 5 || ![r.A, r.B, r.C, r.D].some(Boolean)) continue;
+      try {
+        if (!r.A || !r.B || !r.D || !Number.isFinite(Number(r.D)))
+          throw Error();
+        const date = /^\d{4}-\d\d-\d\d/.test(r.A)
+          ? r.A.slice(0, 10)
+          : new Date(
+              (Math.floor(Number(r.A)) - (is1904 ? 24107 : 25569)) * 86400000,
+            )
+              .toISOString()
+              .slice(0, 10);
+        const names = type === "expense" ? book.categories : book.sources;
+        if (!names.includes(r.B)) names.push(r.B);
+        const entry = {
+          id: type + "-" + r.row,
+          type,
+          date,
+          group: r.B,
+          note: r.C || "",
+          cents: Math.round(Number(r.D) * 100),
+        };
+        if (type === "expense") {
+          entry.method = r.E || "UPI";
+          if (!["UPI", "Credit Card"].includes(entry.method)) throw Error();
+        }
+        book.entries.push(entry);
+      } catch {
+        throw Error(
+          "Check the date, amount, group and payment method on " +
+            tab +
+            " row " +
+            r.row +
+            ".",
+        );
+      }
+    }
+  }
+  return checkBook(book);
+}

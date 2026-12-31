@@ -1,0 +1,1755 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#174a3b"><meta name="referrer" content="no-referrer">
+<title>Folio · Personal ledger</title>
+<style>* {
+  box-sizing: border-box;
+}
+html {
+  color-scheme: light;
+}
+body {
+  margin: 0;
+  background: #f5f6f1;
+  color: #172d26;
+  font:
+    15px/1.5 "Segoe UI",
+    Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+header {
+  background: #fcfdf9;
+  border-bottom: 1px solid #d9dfd5;
+}
+.top,
+main,
+footer {
+  max-width: 1264px;
+  margin: auto;
+  padding: 0 48px;
+}
+.top {
+  display: flex;
+  align-items: center;
+  min-height: 74px;
+  gap: 60px;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  color: #183b2f;
+  font:
+    700 33px Georgia,
+    serif;
+  letter-spacing: -2px;
+  text-decoration: none;
+}
+.dot {
+  color: #cb683d;
+}
+.mark {
+  display: inline-flex;
+  gap: 3px;
+  align-items: flex-end;
+  margin-right: 10px;
+  transform: skewY(-12deg);
+}
+.mark i {
+  width: 6px;
+  background: #1c513f;
+  height: 17px;
+}
+.mark i:nth-child(2) {
+  height: 23px;
+}
+.mark i:nth-child(3) {
+  height: 29px;
+}
+nav {
+  display: flex;
+  align-self: stretch;
+  gap: 28px;
+}
+nav a {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+  font-weight: 600;
+  color: #66766c;
+  border-bottom: 3px solid transparent;
+  padding-top: 3px;
+}
+nav a[aria-current] {
+  color: #184734;
+  border-color: #b6cf6e;
+}
+.status {
+  margin-left: auto;
+  font-size: 12px;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.status:before {
+  content: "";
+  background: #7b9757;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+}
+.heading,
+.cardhead,
+.actions,
+.legend,
+.row,
+.dialoghead,
+.toolbar,
+.sectionline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.heading,
+.cardhead,
+.dialoghead,
+.sectionline {
+  justify-content: space-between;
+}
+.heading {
+  margin: 35px 0 25px;
+}
+.kicker,
+.eyebrow,
+th,
+.label {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.55px;
+  text-transform: uppercase;
+}
+.kicker {
+  color: #727e72;
+  margin: 0 0 5px;
+}
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+h1 {
+  font:
+    500 clamp(32px, 4vw, 47px)/1.12 Georgia,
+    serif;
+  letter-spacing: -1.9px;
+  margin-bottom: 0;
+}
+h2 {
+  font:
+    500 25px/1.2 Georgia,
+    serif;
+  letter-spacing: -0.7px;
+  margin: 0;
+}
+h3 {
+  font: 600 16px/1.35 inherit;
+  margin: 0;
+}
+.sub,
+.muted,
+small {
+  color: #637368;
+}
+.sub {
+  font-size: 13px;
+  margin: 5px 0 0;
+}
+.muted {
+  font-size: 14px;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+.btn {
+  cursor: pointer;
+}
+button,
+.btn,
+input,
+select {
+  border: 1px solid #cfd7cb;
+  border-radius: 8px;
+  color: #213b2e;
+  background: #fff;
+  padding: 9px 12px;
+}
+button,
+.btn {
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+}
+button:hover,
+.btn:hover {
+  background: #f0f3eb;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.primary {
+  background: #194936;
+  border-color: #194936;
+  color: white;
+  padding: 11px 17px;
+}
+.primary:hover {
+  background: #28634b;
+}
+.primary b {
+  font-size: 15px;
+}
+.datepick input {
+  font-size: 14px;
+  padding: 10px;
+  min-width: 0;
+}
+.stats {
+  display: grid;
+  grid-template-columns: 1.55fr repeat(2, 1fr);
+  gap: 14px;
+}
+.card {
+  border: 1px solid #d8dfd4;
+  background: #fffefa;
+  border-radius: 15px;
+  padding: 24px;
+  min-width: 0;
+}
+.stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 166px;
+  position: relative;
+  overflow: hidden;
+}
+.hero {
+  color: #f3f6e9;
+  background: #194b3d;
+  border-color: #194b3d;
+  isolation: isolate;
+}
+.hero:after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  width: 260px;
+  height: 260px;
+  right: -107px;
+  bottom: -110px;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    circle,
+    transparent 0 9px,
+    rgba(217, 237, 168, 0.21) 10px 11px
+  );
+}
+.stat .eyebrow {
+  color: #5b6b60;
+}
+.hero .eyebrow {
+  color: #d5e5bd;
+}
+.stat strong {
+  font-size: clamp(25px, 3vw, 43px);
+  line-height: 1.2;
+  font-weight: 560;
+  letter-spacing: -1.7px;
+  overflow-wrap: anywhere;
+}
+.stat small {
+  font-size: 12px;
+}
+.hero small {
+  color: #d7e3cf;
+}
+.symbol {
+  display: inline-grid;
+  place-items: center;
+  background: #edf2dd;
+  color: #42613a;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  font-size: 16px;
+  line-height: 1;
+  margin-right: 7px;
+}
+.symbol.out {
+  background: #f7e7da;
+  color: #9d5535;
+}
+.symbol.save {
+  color: #d7e8ad;
+  background: #396350;
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 14px;
+  margin: 15px 0;
+}
+.cardhead {
+  align-items: flex-start;
+  margin-bottom: 17px;
+}
+.chip {
+  font-size: 11px;
+  color: #4b6552;
+  border: 1px solid #d5ddcf;
+  border-radius: 99px;
+  padding: 3px 9px;
+  white-space: nowrap;
+}
+.legend {
+  font-size: 12px;
+  gap: 18px;
+  color: #617166;
+  margin-top: 16px;
+}
+.sw {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+.green {
+  background: #356951;
+}
+.orange {
+  background: #d88961;
+}
+.chart {
+  height: 164px;
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding-top: 8px;
+  background: repeating-linear-gradient(
+    to top,
+    transparent 0 34px,
+    #e6ebe2 35px 36px
+  );
+  border-bottom: 1px solid #dbe1d6;
+}
+.monthcol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  padding: 0 1px;
+  border-radius: 5px 5px 0 0;
+}
+.monthcol:hover,
+.monthcol.chosen {
+  background: #eef2e8;
+}
+.bar {
+  width: 28%;
+  max-width: 12px;
+  border-radius: 3px 3px 0 0;
+  min-height: 2px;
+}
+.axis {
+  display: flex;
+  font-size: 10px;
+  color: #637368;
+  margin-top: 6px;
+}
+.axis span {
+  text-align: center;
+  flex: 1;
+}
+.breakrow {
+  margin: 13px 0;
+}
+.breakrow .row {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.track {
+  height: 5px;
+  background: #edf0e8;
+  border-radius: 9px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.track i {
+  display: block;
+  height: 100%;
+  border-radius: 9px;
+}
+.textbtn {
+  background: transparent;
+  border: 0;
+  padding: 3px;
+  color: #37684d;
+}
+.panel {
+  margin: 15px 0;
+}
+.scroll {
+  overflow: auto;
+}
+.scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+  font-size: 13px;
+  text-align: left;
+}
+th {
+  color: #637366;
+  font-size: 9px;
+  letter-spacing: 1.1px;
+}
+td,
+th {
+  padding: 11px 9px;
+  border-bottom: 1px solid #e5e9df;
+}
+td:first-child,
+th:first-child {
+  padding-left: 0;
+}
+td.num,
+th.num {
+  text-align: right;
+}
+.positive {
+  color: #286443;
+}
+.entrydesc {
+  max-width: 33ch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.entrydesc b {
+  font-weight: 600;
+}
+.entrydesc small {
+  display: block;
+}
+.pill {
+  display: inline-block;
+  background: #f0f2ea;
+  border-radius: 20px;
+  padding: 2px 8px;
+  font-size: 11px;
+}
+.money {
+  font-weight: 620;
+}
+.end {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 20px;
+}
+.sectionline {
+  margin: 22px 0 10px;
+}
+.toolbar {
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.toolbar input {
+  flex: 1;
+  min-width: 150px;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+}
+.tabs button[aria-pressed="true"] {
+  background: #dce9cc;
+  border-color: #9bb287;
+}
+.empty {
+  padding: 20px 0;
+  color: #6a776b;
+  font-size: 14px;
+}
+.detail {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #e0e6da;
+  padding: 10px 0;
+  gap: 12px;
+}
+.detail:last-child {
+  border-bottom: 0;
+}
+.detail small {
+  display: block;
+}
+.settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+}
+.settings .card p {
+  margin: 10px 0 16px;
+}
+.field {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 14px 0;
+}
+.field input,
+.field select {
+  width: 100%;
+  min-width: 0;
+  font-weight: 400;
+}
+.dual {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.field small {
+  font-weight: 400;
+}
+.wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.listedit {
+  border-radius: 50px;
+  background: #f3f5ee;
+}
+.danger {
+  color: #a83c2e;
+}
+.hint {
+  color: #53674f;
+  font-size: 12px;
+  margin: 10px 0;
+}
+.error {
+  color: #a63d2e;
+  font-size: 13px;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+dialog {
+  width: min(460px, 95vw);
+  border: 1px solid #d2d9ca;
+  border-radius: 18px;
+  padding: 26px;
+  background: #fffefa;
+  color: #1d3528;
+  box-shadow: 0 20px 80px #132a2538;
+}
+dialog::backdrop {
+  background: #11271f78;
+}
+.x {
+  background: transparent;
+  border: 0;
+  font-size: 20px;
+  line-height: 1;
+}
+footer {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 22px;
+  padding-bottom: 25px;
+  border-top: 1px solid #d7dfd1;
+  margin-top: 32px;
+  color: #677568;
+  font-size: 12px;
+}
+.divider {
+  margin: 0 7px;
+  color: #a6b0a0;
+}
+#toast {
+  position: fixed;
+  z-index: 4;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 92vw;
+  width: max-content;
+  background: #1e3d30;
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  box-shadow: 0 6px 24px #0002;
+}
+:focus-visible {
+  outline: 3px solid #cb793f;
+  outline-offset: 3px;
+}
+.widecard {
+  margin: 15px 0;
+}
+.totalrow {
+  font-weight: 650;
+  background: #f4f6ee;
+}
+.mini {
+  font-size: 12px;
+}
+h3 {
+  font-size: 15px;
+}
+@media (max-width: 850px) {
+  .top,
+  main,
+  footer {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+  .top {
+    gap: 30px;
+  }
+  nav {
+    gap: 19px;
+  }
+  .stats {
+    grid-template-columns: 1.3fr 1fr 1fr;
+  }
+  .card {
+    padding: 18px;
+  }
+  .stat strong {
+    font-size: 28px;
+  }
+  .grid2 {
+    grid-template-columns: 1.15fr 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .top {
+    flex-wrap: wrap;
+    gap: 0;
+    min-height: 0;
+    padding-top: 12px;
+  }
+  .brand {
+    font-size: 29px;
+  }
+  nav {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 7px;
+  }
+  nav a {
+    padding: 9px 1px;
+  }
+  .status {
+    font-size: 11px;
+  }
+  .heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 15px;
+    margin: 23px 0 16px;
+  }
+  .actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .top,
+  main,
+  footer {
+    padding-left: 15px;
+    padding-right: 15px;
+  }
+  .stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .stat {
+    min-height: 134px;
+    padding: 15px;
+  }
+  .hero {
+    grid-column: 1/-1;
+    min-height: 145px;
+  }
+  .hero strong {
+    font-size: 37px;
+  }
+  .stat .eyebrow {
+    font-size: 9px;
+    letter-spacing: 0.8px;
+  }
+  .symbol {
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+  }
+  .stat strong {
+    font-size: 25px;
+  }
+  .grid2,
+  .settings {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .chart {
+    height: 135px;
+  }
+  .card {
+    border-radius: 12px;
+  }
+  h2 {
+    font-size: 23px;
+  }
+  .toolbar > * {
+    max-width: 100%;
+  }
+  footer {
+    gap: 16px;
+  }
+  .entrydesc {
+    min-width: 115px;
+  }
+  .dialoghead h2 {
+    font-size: 23px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: appear 0.15s ease-out;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+.welcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 18px;
+  background: #eaf0df;
+  border: 1px solid #d0dcbf;
+  border-radius: 12px;
+  margin-bottom: 15px;
+}
+.welcome small {
+  display: block;
+  color: #52634a;
+}
+.welcome button {
+  flex-shrink: 0;
+}
+.welcome b {
+  font-size: 14px;
+}
+</style></head>
+<body>
+<header><div class="top"><a href="#overview" class="brand" aria-label="Folio overview"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Folio<span class="dot">.</span></a><nav aria-label="Main navigation"><a href="#overview">Overview</a><a href="#ledger">Ledger</a><a href="#reports">Reports</a><a href="#settings">Settings</a></nav><span class="status" id="status">On this device</span></div></header>
+<main><div class="heading"><div><p class="kicker">PERSONAL FINANCE</p><h1 id="title">Monthly overview</h1></div><div class="actions"><label class="datepick"><span class="sr">Reporting month</span><input type="month" id="period" required></label><button id="add" class="primary"><b aria-hidden="true">＋</b> Add entry</button></div></div>
+<section id="view"></section></main>
+<footer><span>Folio <span class="divider">/</span> Personal ledger</span><span>INR · Indian rupee</span></footer>
+<dialog id="dialog"><div id="modal"></div></dialog><div id="toast" role="status" hidden></div>
+<script>const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+];
+const EXPENSES = [
+  "Food",
+  "Family Contribution",
+  "Home Groceries",
+  "Bills & Utilities",
+  "Investments",
+  "Shopping",
+  "Health",
+  "Entertainment",
+  "Education",
+  "Travel",
+  "Personal Care",
+  "Other",
+  "Tea and Coffee",
+];
+const SOURCES = [
+  "Salary",
+  "Freelance / Side income",
+  "Interest / Dividends",
+  "Gift",
+  "Refund",
+  "Other income",
+];
+function newBook() {
+  return {
+    version: 1,
+    categories: [...EXPENSES],
+    sources: [...SOURCES],
+    family: EXPENSES[1],
+    entries: [],
+  };
+}
+function checkBook(book) {
+  const fail = () => {
+    throw Error("Invalid ledger file. Your current entries are safe.");
+  };
+  if (!book || book.version !== 1 || !Array.isArray(book.entries)) fail();
+  for (const list of [book.categories, book.sources]) {
+    if (
+      !Array.isArray(list) ||
+      !list.length ||
+      new Set(list).size !== list.length ||
+      list.some((v) => typeof v !== "string" || !v.trim())
+    )
+      fail();
+  }
+  if (!book.categories.includes(book.family)) fail();
+  const ids = new Set();
+  for (const r of book.entries) {
+    if (
+      !r ||
+      typeof r.id !== "string" ||
+      !r.id ||
+      ids.has(r.id) ||
+      !["income", "expense"].includes(r.type) ||
+      !/^\d{4}-\d\d-\d\d$/.test(r.date) ||
+      !Number.isFinite(Date.parse(r.date)) ||
+      new Date(r.date).toISOString().slice(0, 10) !== r.date ||
+      !Number.isSafeInteger(r.cents) ||
+      typeof r.note !== "string" ||
+      !(r.type === "income" ? book.sources : book.categories).includes(
+        r.group,
+      ) ||
+      (r.type === "expense" && !["UPI", "Credit Card"].includes(r.method))
+    )
+      fail();
+    ids.add(r.id);
+  }
+  return book;
+}
+function yearReport(book, year) {
+  const empty = () => ({
+    income: 0,
+    personal: 0,
+    family: 0,
+    upi: 0,
+    card: 0,
+    repayment: 0,
+    savings: 0,
+    cash: 0,
+    due: 0,
+    rate: 0,
+  });
+  const months = MONTHS.map(empty);
+  let prior = 0;
+  for (const row of book.entries) {
+    const y = Number(row.date.slice(0, 4)),
+      m = Number(row.date.slice(5, 7)) - 1;
+    if (
+      row.type === "expense" &&
+      y === year - 1 &&
+      m === 11 &&
+      row.method === "Credit Card"
+    )
+      prior += row.cents;
+    if (y !== year) continue;
+    const s = months[m];
+    if (row.type === "income") s.income += row.cents;
+    else {
+      s[row.group === book.family ? "family" : "personal"] += row.cents;
+      s[row.method === "Credit Card" ? "card" : "upi"] += row.cents;
+    }
+  }
+  const annual = empty();
+  const savingsRate = (s) =>
+    s.income > s.family ? s.savings / (s.income - s.family) : 0;
+  for (const s of months) {
+    s.repayment = prior;
+    prior = s.card;
+    s.due = s.card;
+    s.cash = s.income - s.upi - s.repayment;
+    s.savings = s.income - s.family - s.personal;
+    s.rate = savingsRate(s);
+    for (const key of [
+      "income",
+      "personal",
+      "family",
+      "upi",
+      "card",
+      "repayment",
+      "cash",
+      "savings",
+    ])
+      annual[key] += s[key];
+  }
+  annual.due = months[11].card;
+  annual.rate = savingsRate(annual);
+  return { months, annual };
+}
+function grouped(rows, names) {
+  const sums = new Map(names.map((n) => [n, 0]));
+  for (const r of rows) sums.set(r.group, (sums.get(r.group) || 0) + r.cents);
+  return [...sums].sort((a, b) => b[1] - a[1]);
+}
+
+// Read the small set of Open XML parts used by this workbook. All processing is local.
+async function workbookParts(file) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  const u16 = (p) => view.getUint16(p, true),
+    u32 = (p) => view.getUint32(p, true);
+  let end = bytes.length - 22;
+  while (end >= Math.max(0, bytes.length - 65557) && u32(end) !== 0x06054b50)
+    end--;
+  if (end < 0 || u32(end) !== 0x06054b50)
+    throw Error("Choose an Excel .xlsx workbook.");
+  const parts = new Map(),
+    decode = new TextDecoder();
+  let pos = u32(end + 16);
+  for (let i = 0; i < u16(end + 10); i++) {
+    if (u32(pos) !== 0x02014b50) throw Error("The workbook is damaged.");
+    const name = decode.decode(bytes.slice(pos + 46, pos + 46 + u16(pos + 28)));
+    parts.set(name, {
+      offset: u32(pos + 42),
+      size: u32(pos + 20),
+      raw: u32(pos + 24),
+      method: u16(pos + 10),
+    });
+    pos += 46 + u16(pos + 28) + u16(pos + 30) + u16(pos + 32);
+  }
+  return async function xml(name) {
+    const part = parts.get(name);
+    if (!part) return null;
+    if (part.raw > 25 * 1024 * 1024)
+      throw Error("This worksheet is too large to import.");
+    const begin =
+      part.offset + 30 + u16(part.offset + 26) + u16(part.offset + 28);
+    const blob = new Blob([bytes.subarray(begin, begin + part.size)]);
+    let source;
+    if (part.method === 0) source = await blob.text();
+    else if (part.method === 8)
+      source = await new Response(
+        blob.stream().pipeThrough(new DecompressionStream("deflate-raw")),
+      ).text();
+    else throw Error("Unsupported Excel compression.");
+    const doc = new DOMParser().parseFromString(source, "application/xml");
+    if (doc.querySelector("parsererror"))
+      throw Error("The workbook contains an unreadable worksheet.");
+    return doc;
+  };
+}
+async function importExcel(file) {
+  const xml = await workbookParts(file);
+  const wb = await xml("xl/workbook.xml"),
+    rel = await xml("xl/_rels/workbook.xml.rels");
+  if (!wb || !rel) throw Error("Choose the expense tracker Excel workbook.");
+  const paths = new Map(
+    [...rel.querySelectorAll("Relationship")].map((r) => [
+      r.getAttribute("Id"),
+      r.getAttribute("Target"),
+    ]),
+  );
+  const tabs = new Map(
+    [...wb.querySelectorAll("sheet")].map((s) => [
+      s.getAttribute("name"),
+      paths.get(s.getAttribute("r:id")),
+    ]),
+  );
+  const ss = await xml("xl/sharedStrings.xml");
+  const strings = ss
+    ? [...ss.querySelectorAll("si")].map((x) =>
+        [...x.querySelectorAll("t")].map((t) => t.textContent).join(""),
+      )
+    : [];
+  async function read(name) {
+    if (!tabs.has(name)) throw Error("Missing required worksheet: " + name);
+    const target = new URL(
+      tabs.get(name),
+      "https://workbook.invalid/xl/",
+    ).pathname.slice(1);
+    const sheet = await xml(target);
+    if (!sheet) throw Error("Could not find worksheet " + name);
+    return [...sheet.querySelectorAll("sheetData > row")].map((row) => {
+      const fields = { row: Number(row.getAttribute("r")) };
+      for (const cell of row.querySelectorAll("c")) {
+        const key = cell.getAttribute("r").replace(/\d/g, "");
+        const value = cell.querySelector("v")?.textContent || "";
+        switch (cell.getAttribute("t")) {
+          case "s":
+            fields[key] = strings[Number(value)];
+            break;
+          case "inlineStr":
+            fields[key] = [...cell.querySelectorAll("is t")]
+              .map((t) => t.textContent)
+              .join("");
+            break;
+          default:
+            fields[key] = value;
+        }
+      }
+      return fields;
+    });
+  }
+  const lists = await read("Lists"),
+    book = newBook();
+  book.categories = lists
+    .filter((r) => r.row >= 2 && r.row <= 14 && r.A)
+    .map((r) => r.A);
+  book.family = lists.find((r) => r.row === 3)?.A;
+  book.sources = lists
+    .filter((r) => r.row >= 2 && r.row <= 9 && r.E)
+    .map((r) => r.E);
+  const is1904 = ["1", "true"].includes(
+    wb.querySelector("workbookPr")?.getAttribute("date1904"),
+  );
+  for (const type of ["expense", "income"]) {
+    const tab = type === "expense" ? "Expenses" : "Income";
+    for (const r of await read(tab)) {
+      if (r.row < 5 || ![r.A, r.B, r.C, r.D].some(Boolean)) continue;
+      try {
+        if (!r.A || !r.B || !r.D || !Number.isFinite(Number(r.D)))
+          throw Error();
+        const date = /^\d{4}-\d\d-\d\d/.test(r.A)
+          ? r.A.slice(0, 10)
+          : new Date(
+              (Math.floor(Number(r.A)) - (is1904 ? 24107 : 25569)) * 86400000,
+            )
+              .toISOString()
+              .slice(0, 10);
+        const names = type === "expense" ? book.categories : book.sources;
+        if (!names.includes(r.B)) names.push(r.B);
+        const entry = {
+          id: type + "-" + r.row,
+          type,
+          date,
+          group: r.B,
+          note: r.C || "",
+          cents: Math.round(Number(r.D) * 100),
+        };
+        if (type === "expense") {
+          entry.method = r.E || "UPI";
+          if (!["UPI", "Credit Card"].includes(entry.method)) throw Error();
+        }
+        book.entries.push(entry);
+      } catch {
+        throw Error(
+          "Check the date, amount, group and payment method on " +
+            tab +
+            " row " +
+            r.row +
+            ".",
+        );
+      }
+    }
+  }
+  return checkBook(book);
+}
+
+// Access is limited to the private repository the user selects. Each update
+// supplies the previously read blob SHA so GitHub rejects stale writes.
+const dataPath = "folio-ledger.json";
+let connection = null;
+async function github(session, path, options = {}) {
+  const response = await fetch(
+    "https://api.github.com/repos/" + session.repo + path,
+    {
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+      ...options,
+      headers: {
+        Accept: "application/vnd.github+json",
+        Authorization: "Bearer " + session.token,
+        "Content-Type": "application/json",
+      },
+    },
+  );
+  if (!response.ok) {
+    const message =
+      response.status === 409 || response.status === 422
+        ? "The remote ledger changed. Download your local backup, then reconnect to load the latest version."
+        : "GitHub returned " +
+          response.status +
+          ". Check the private repository, token access and network.";
+    const error = Error(message);
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+async function assertPrivate(session) {
+  const repo = await github(session, "");
+  if (!repo.private)
+    throw Error("Select a private repository for your financial records.");
+}
+async function connectRepo(repo, token) {
+  repo = repo.trim();
+  if (!/^[a-z\d-]+\/[a-z\d_.-]+$/i.test(repo) || !token.trim())
+    throw Error("Enter owner/repository and a repository access token.");
+  const session = { repo, token: token.trim(), sha: null };
+  await assertPrivate(session);
+  let file;
+  try {
+    file = await github(session, "/contents/" + dataPath);
+  } catch (e) {
+    if (e.status !== 404) throw e;
+  }
+  if (!file) return { session, remote: null };
+  if (!file.content || file.encoding !== "base64")
+    throw Error("The remote ledger exceeds the supported file size.");
+  session.sha = file.sha;
+  const json = new TextDecoder().decode(
+    Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0)),
+  );
+  return { session, remote: checkBook(JSON.parse(json)) };
+}
+async function pushBook(session, book) {
+  await assertPrivate(session);
+  const bytes = new TextEncoder().encode(JSON.stringify(book));
+  if (bytes.length > 950000)
+    throw Error(
+      "This ledger exceeds the private sync limit. Download a backup.",
+    );
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  const body = { message: "Save personal ledger", content: btoa(binary) };
+  if (session.sha) body.sha = session.sha;
+  const result = await github(session, "/contents/" + dataPath, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+  session.sha = result.content.sha;
+}
+
+(function application() {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) =>
+    String(s).replace(
+      /[&<>"']/g,
+      (c) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[c],
+    );
+  const money = (n) =>
+    new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      minimumFractionDigits: n % 100 ? 2 : 0,
+      maximumFractionDigits: 2,
+    }).format(n / 100);
+  const pct = (n) => (n * 100).toFixed(1) + "%";
+  const today = new Date();
+  const isoToday = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
+  const key = "folio.ledger.v1";
+  let book,
+    saved = null,
+    damaged = false,
+    busy = false,
+    dialogBase = null;
+  try {
+    saved = localStorage.getItem(key);
+    book = checkBook(
+      saved ? JSON.parse(saved) : window.FOLIO_INITIAL || newBook(),
+    );
+  } catch {
+    book = newBook();
+    damaged = true;
+  }
+  let period = window.FOLIO_PERIOD || isoToday.slice(0, 7);
+  let page,
+    typeFilter = "all",
+    search = "",
+    methodFilter = "",
+    scope = "month",
+    pageLimit = 100;
+  $("#period").value = period;
+  function tell(message) {
+    const t = $("#toast");
+    t.textContent = message;
+    t.hidden = false;
+    clearTimeout(t.timer);
+    t.timer = setTimeout(() => (t.hidden = true), 6500);
+  }
+  function heading(name, body) {
+    return `<div class="dialoghead"><h2>${name}</h2><button class="x" type="button" data-close aria-label="Close">×</button></div>${body}<p class="error" id="dialogerror" role="alert"></p>`;
+  }
+  function modal(name, body) {
+    dialogBase = saved;
+    $("#modal").innerHTML = heading(name, body);
+    if (!$("#dialog").open) $("#dialog").showModal();
+  }
+  function options(items, selected) {
+    return items
+      .map(
+        (v) =>
+          `<option ${v === selected ? "selected" : ""} value="${esc(v)}">${esc(v)}</option>`,
+      )
+      .join("");
+  }
+  function cardhead(name, sub = "", extra = "") {
+    return `<div class="cardhead"><div><h2>${name}</h2>${sub ? `<p class="sub">${sub}</p>` : ""}</div>${extra}</div>`;
+  }
+  function blanks(note) {
+    return `<p class="empty">${note}</p>`;
+  }
+  function titleMonth() {
+    return new Date(period + "-15T12:00:00").toLocaleDateString("en-IN", {
+      month: "long",
+      year: "numeric",
+    });
+  }
+  function currentRows(unit = "month") {
+    return book.entries
+      .filter((r) =>
+        r.date.startsWith(
+          unit === "month" ? period : unit === "year" ? period.slice(0, 4) : "",
+        ),
+      )
+      .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  }
+  const metrics = [
+    ["income", "Total income"],
+    ["personal", "Personal expenses"],
+    ["family", "Given to family"],
+    ["savings", "Net savings"],
+    ["rate", "Savings rate"],
+    ["upi", "UPI expenses"],
+    ["card", "Credit card spending"],
+    ["repayment", "Assumed card repayment"],
+    ["cash", "Net cash remaining"],
+    ["due", "Card bill due next month"],
+  ];
+  function rowsTable(rows) {
+    if (!rows.length) return blanks("No entries in this view.");
+    return (
+      `<div class="scroll"><table><thead><tr><th>Date</th><th>Entry</th><th>Method</th><th class="num">Amount</th><th><span class="sr">Actions</span></th></tr></thead><tbody>` +
+      rows
+        .map(
+          (r) =>
+            `<tr><td>${esc(new Date(r.date + "T12:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "2-digit" }))}</td><td class="entrydesc"><b>${esc(r.note || r.group)}</b><small>${esc(r.group)}</small></td><td><span class="pill">${esc(r.type === "income" ? "Income" : r.method)}</span></td><td class="num money ${r.type === "income" ? "positive" : ""}">${r.type === "income" ? "+" : "−"}${money(r.cents)}</td><td class="num"><button class="textbtn" data-edit="${esc(r.id)}" aria-label="Edit ${esc(r.note || r.group)}">Edit</button></td></tr>`,
+        )
+        .join("") +
+      "</tbody></table></div>"
+    );
+  }
+  function stat(title, num, detail, symbol, kind = "") {
+    return `<article class="card stat ${kind === "save" ? "hero" : ""}"><span class="eyebrow"><i class="symbol ${kind}" aria-hidden="true">${symbol}</i>${title}</span><strong>${money(num)}</strong><small>${detail}</small></article>`;
+  }
+  function barChart(months) {
+    const max = Math.max(1, ...months.flatMap((s) => [s.income, s.personal]));
+    return (
+      `<div class="chart" aria-label="Monthly income and personal expenses">` +
+      months
+        .map(
+          (s, i) =>
+            `<button class="monthcol ${i + 1 === +period.slice(5) ? "chosen" : ""}" data-month="${i + 1}" title="${MONTHS[i]} · Income ${money(s.income)} · Personal expenses ${money(s.personal)}" aria-label="View ${MONTHS[i]}, income ${money(s.income)}, personal expenses ${money(s.personal)}"><span class="bar green" style="height:${(Math.max(0, s.income) / max) * 96}%"></span><span class="bar orange" style="height:${(Math.max(0, s.personal) / max) * 96}%"></span></button>`,
+        )
+        .join("") +
+      `</div><div class="axis">${MONTHS.map((m) => `<span>${m}</span>`).join("")}</div><div class="legend"><span><i class="sw green"></i>Income</span><span><i class="sw orange"></i>Personal expenses</span></div>`
+    );
+  }
+  function overview() {
+    const year = +period.slice(0, 4),
+      { months } = yearReport(book, year),
+      s = months[+period.slice(5) - 1],
+      rows = currentRows();
+    const groups = grouped(
+      rows.filter((r) => r.type === "expense" && r.group !== book.family),
+      book.categories.filter((c) => c !== book.family),
+    )
+      .filter(([, n]) => n !== 0)
+      .slice(0, 4);
+    const colors = ["#48785b", "#a0ab66", "#ce8f65", "#93a99b"];
+    const breakdown = groups
+      .map(
+        ([name, n], i) =>
+          `<div class="breakrow"><div class="row"><span>${esc(name)}</span><b>${money(n)}</b></div><div class="track"><i style="background:${colors[i]};width:${Math.min(100, Math.abs(n / (s.personal || 1)) * 100)}%"></i></div></div>`,
+      )
+      .join("");
+    return `<div class="stats">${stat("Net savings", s.savings, pct(s.rate) + " savings rate", "↗", "save")}${stat("Total income", s.income, titleMonth(), "↙")}${stat("Personal expenses", s.personal, "Excludes family contributions", "↗", "out")}</div>
+ <div class="grid2"><article class="card">${cardhead("Income & spending", "Your year, month by month.", `<span class="chip">${year}</span>`)}${barChart(months)}</article><article class="card">${cardhead("Spending breakdown", "Top personal expense categories.")} ${breakdown || blanks("Your categories will appear here as you record expenses.")}</article></div>
+ <article class="card panel">${cardhead("Recent entries", titleMonth(), '<a class="btn" href="#ledger">View ledger →</a>')}${rowsTable(rows.slice(0, 5))}${book.entries.length ? "" : "<button data-import>Import workbook</button>"}</article>
+ <article class="card panel">${cardhead("Cash flow", "Card purchases are repaid the following month.")}<div class="detail"><span>Net cash remaining</span><b>${money(s.cash)}</b></div><div class="detail"><span>Assumed card repayment</span><b>${money(s.repayment)}</b></div><div class="detail"><span>Card bill due next month</span><b>${money(s.due)}</b></div></article>`;
+  }
+  function results() {
+    const rows = currentRows(scope).filter(
+      (r) =>
+        (typeFilter === "all" || r.type === typeFilter) &&
+        (!methodFilter || r.method === methodFilter) &&
+        [r.date, r.note, r.group, r.method]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+    );
+    return `<p class="muted">${rows.length} ${rows.length === 1 ? "entry" : "entries"}</p>${rowsTable(rows.slice(0, pageLimit))}${rows.length > pageLimit ? '<button id="more">Show more entries</button>' : ""}`;
+  }
+  function ledger() {
+    return `<article class="card">${cardhead("Transactions", "Record income, UPI payments and credit card purchases.")}<div class="tabs">${["all", "expense", "income"].map((t, i) => `<button data-type="${t}" aria-pressed="${typeFilter === t}">${["All entries", "Expenses", "Income"][i]}</button>`).join("")}</div><div class="toolbar"><input id="search" type="search" value="${esc(search)}" placeholder="Search notes or categories" aria-label="Search entries"><select id="scope" aria-label="Date range">${[
+      ["month", "Selected month"],
+      ["year", "Selected year"],
+      ["all", "All dates"],
+    ]
+      .map(
+        ([v, l]) =>
+          `<option value="${v}" ${v === scope ? "selected" : ""}>${l}</option>`,
+      )
+      .join(
+        "",
+      )}</select><select id="methodfilter" aria-label="Filter payment method"><option value="">All methods</option>${options(["UPI", "Credit Card"], methodFilter)}</select></div><div id="results">${results()}</div></article>`;
+  }
+  function reports() {
+    const y = +period.slice(0, 4),
+      { months, annual } = yearReport(book, y),
+      s = months[+period.slice(5) - 1];
+    function reportGroups(type, names) {
+      const clean = (rows) =>
+        rows.filter(
+          (r) =>
+            r.type === type && (type !== "expense" || r.group !== book.family),
+        );
+      const mo = new Map(grouped(clean(currentRows()), names)),
+        yr = new Map(grouped(clean(currentRows("year")), names));
+      const totalM = [...mo.values()].reduce((a, b) => a + b, 0),
+        totalY = [...yr.values()].reduce((a, b) => a + b, 0);
+      return (
+        `<article class="card widecard">${cardhead(type === "income" ? "Income by source" : "Personal expenses by category")}<div class="scroll"><table><thead><tr><th>${type === "income" ? "Source" : "Category"}</th><th class="num">Month</th><th class="num">Share</th><th class="num">Year</th><th class="num">Share</th></tr></thead><tbody>` +
+        names
+          .map(
+            (n) =>
+              `<tr><td>${esc(n)}</td><td class="num">${money(mo.get(n))}</td><td class="num">${pct(totalM ? mo.get(n) / totalM : 0)}</td><td class="num">${money(yr.get(n))}</td><td class="num">${pct(totalY ? yr.get(n) / totalY : 0)}</td></tr>`,
+          )
+          .join("") +
+        `<tr class="totalrow"><td>Total</td><td class="num">${money(totalM)}</td><td></td><td class="num">${money(totalY)}</td><td></td></tr></tbody></table></div></article>`
+      );
+    }
+    const cols = [
+      "income",
+      "personal",
+      "family",
+      "savings",
+      "upi",
+      "card",
+      "repayment",
+      "cash",
+    ];
+    return `<article class="card">${cardhead("Period summary", "Savings use purchase dates. Cash flow uses the month each payment is due.")}<div class="scroll"><table><thead><tr><th>Measure</th><th class="num">${titleMonth()}</th><th class="num">Full year · ${y}</th></tr></thead><tbody>${metrics.map(([k, n]) => `<tr><td>${n}</td><td class="num">${k === "rate" ? pct(s[k]) : money(s[k])}</td><td class="num">${k === "rate" ? pct(annual[k]) : money(annual[k])}</td></tr>`).join("")}</tbody></table></div><p class="hint">Savings rate uses income after family contributions. The full-year next bill is December’s card spending.</p></article>
+ <article class="card panel">${cardhead("Month by month", String(y))}<div class="scroll"><table><thead><tr><th>Month</th>${["Income", "Personal", "Family", "Savings", "UPI", "Card spend", "Repayment", "Net cash"].map((n) => `<th class="num">${n}</th>`).join("")}</tr></thead><tbody>${[...months, annual].map((m, i) => `<tr class="${i === 12 ? "totalrow" : ""}"><td>${MONTHS[i] || "Total"}</td>${cols.map((k) => `<td class="num">${money(m[k])}</td>`).join("")}</tr>`).join("")}</tbody></table></div></article>
+ ${reportGroups(
+   "expense",
+   book.categories.filter((n) => n !== book.family),
+ )}${reportGroups("income", book.sources)}`;
+  }
+  function settings() {
+    function list(kind) {
+      return `<article class="card">${cardhead(kind === "categories" ? "Expense categories" : "Income sources", "Select a name to rename it across your ledger.")}<div class="wrap">${book[kind].map((v, i) => `<button class="listedit" data-list="${kind}" data-index="${i}">${esc(v)}</button>`).join("")}<button data-list="${kind}" data-index="-1">＋ Add</button></div></article>`;
+    }
+    return `<div class="settings"><article class="card">${cardhead("Workbook & backups")}<p class="muted">Import your Excel tracker or restore a Folio backup. A backup includes all dates, entries and lists.</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div></article><article class="card">${cardhead("Device sync", connection ? "Connected to " + esc(connection.repo) : "Keep a shared ledger in your own private GitHub repository.")}<p class="muted">${connection ? "Edits save to the connected repository. Refresh to pick up another device’s edits." : "Connect the same private data repository on each device. Until connected, edits are saved in this browser."}</p><div class="wrap">${connection ? '<button id="refresh">Refresh from cloud</button><button id="disconnect">Disconnect</button>' : '<button id="connect">Connect private ledger</button>'}</div></article>${list("categories")}${list("sources")}</div>`;
+  }
+  function render() {
+    page = location.hash.slice(1);
+    if (!["overview", "ledger", "reports", "settings"].includes(page))
+      page = "overview";
+    $("#title").textContent = {
+      overview: "Monthly overview",
+      ledger: "Transaction ledger",
+      reports: "Financial reports",
+      settings: "Ledger settings",
+    }[page];
+    for (const a of document.querySelectorAll("nav a")) {
+      if (a.hash === "#" + page) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+    $(".datepick").hidden = page === "settings";
+    $("#status").textContent = busy
+      ? "Saving…"
+      : connection
+        ? "Cloud connected"
+        : "On this device";
+    $("#view").innerHTML = { overview, ledger, reports, settings }[page]();
+    if (page === "overview" && !book.entries.length) {
+      $("#view [data-import]")?.remove();
+      $("#view").insertAdjacentHTML(
+        "afterbegin",
+        '<div class="welcome"><span><b>Bring in your workbook</b><small>Open your Excel tracker to see your entries and reports here.</small></span><button data-import>Import workbook</button></div>',
+      );
+    }
+    if (damaged)
+      $("#view").insertAdjacentHTML(
+        "afterbegin",
+        '<p class="error">Browser storage is unavailable or contains an unreadable ledger. Export a backup before using a new browser profile.</p>',
+      );
+  }
+  function setPeriod(value) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value)) return;
+    period = value;
+    $("#period").value = value;
+    pageLimit = 100;
+    render();
+  }
+  function saveLocal(next) {
+    if (damaged)
+      throw Error(
+        "Browser storage is unavailable. Open a new browser profile.",
+      );
+    if (localStorage.getItem(key) !== saved)
+      throw Error(
+        "Another tab changed this ledger. Reload the page before saving.",
+      );
+    const value = JSON.stringify(checkBook(next));
+    localStorage.setItem(key, value);
+    saved = value;
+    book = next;
+  }
+  async function commit(next) {
+    if (busy) throw Error("A save is in progress.");
+    if ($("#dialog").open && dialogBase !== saved)
+      throw Error(
+        "Another tab changed the ledger. Reopen the form to review the latest entries.",
+      );
+    saveLocal(next);
+    $("#dialog").close();
+    render();
+    if (connection) {
+      busy = true;
+      render();
+      try {
+        await pushBook(connection, book);
+        tell("Saved to your private ledger.");
+      } catch (e) {
+        connection = null;
+        tell("Saved on this device only. " + e.message);
+      } finally {
+        busy = false;
+        render();
+      }
+    } else tell("Saved on this device.");
+  }
+  function openEntry(id, kind, temporary) {
+    const original = id ? book.entries.find((r) => r.id === id) : null;
+    const r = temporary ||
+      original || {
+        date: isoToday.startsWith(period) ? isoToday : period + "-01",
+        type: "expense",
+        note: "",
+        group: book.categories[0],
+        method: "UPI",
+      };
+    const type = kind || r.type;
+    modal(
+      id ? "Edit entry" : "Add entry",
+      `<form id="entryForm"><label class="field">Entry type<select name="type">${["expense", "income"].map((t) => `<option value="${t}" ${type === t ? "selected" : ""}>${t === "income" ? "Income" : "Expense"}</option>`)}</select></label><div class="dual"><label class="field">Date<input name="date" type="date" required value="${esc(r.date)}"></label><label class="field">Amount (₹)<input name="amount" type="number" step=".01" required inputmode="decimal" value="${r.cents == null ? "" : r.cents / 100}"></label></div><label class="field">${type === "income" ? "Income source" : "Expense category"}<select name="group">${options(type === "income" ? book.sources : book.categories, r.group)}</select></label><label class="field">${type === "income" ? "Note" : "What did you spend on?"}<input name="note" value="${esc(r.note)}" placeholder="Optional note"></label>${type === "expense" ? `<label class="field">Payment method<select name="method">${options(["UPI", "Credit Card"], r.method)}</select><small>Record card purchases once. Repayment is calculated next month.</small></label>` : ""}<div class="end">${id ? '<button type="button" id="delete" class="danger">Delete</button>' : ""}<button type="button" data-close>Cancel</button><button class="primary">Save entry</button></div></form>`,
+    );
+    const f = $("#entryForm");
+    f.elements.type.onchange = () =>
+      openEntry(id, f.elements.type.value, {
+        ...r,
+        date: f.elements.date.value,
+        cents: f.elements.amount.value
+          ? Math.round(Number(f.elements.amount.value) * 100)
+          : null,
+        note: f.elements.note.value,
+      });
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const d = Object.fromEntries(new FormData(f));
+        const next = structuredClone(book),
+          row = {
+            id: id || crypto.randomUUID(),
+            type,
+            date: d.date,
+            group: d.group,
+            note: d.note.trim(),
+            cents: Math.round(Number(d.amount) * 100),
+          };
+        if (type === "expense") row.method = d.method;
+        if (id) next.entries[next.entries.findIndex((v) => v.id === id)] = row;
+        else next.entries.push(row);
+        await commit(next);
+        setPeriod(row.date.slice(0, 7));
+      } catch (e) {
+        showError(e);
+      }
+    };
+    if (id)
+      $("#delete").onclick = () =>
+        confirmChange(
+          "Delete this entry?",
+          `${esc(original.note || original.group)} · ${money(original.cents)} · ${original.date}`,
+          "Delete entry",
+          () => {
+            const next = structuredClone(book);
+            next.entries = next.entries.filter((v) => v.id !== id);
+            return commit(next);
+          },
+        );
+  }
+  function showError(e) {
+    if ($("#dialog").open) $("#dialogerror").textContent = e.message;
+    else tell(e.message);
+  }
+  function confirmChange(title, copy, label, action) {
+    modal(
+      title,
+      `<p class="muted">${copy}</p><div class="end"><button data-close>Cancel</button><button class="primary" id="confirm">${label}</button></div>`,
+    );
+    $("#confirm").onclick = async () => {
+      const b = $("#confirm");
+      b.disabled = true;
+      try {
+        await action();
+      } catch (e) {
+        showError(e);
+      } finally {
+        b.disabled = false;
+      }
+    };
+  }
+  function editList(kind, i) {
+    const old = book[kind][i];
+    modal(
+      old ? "Rename item" : "Add item",
+      `<form id="listForm"><label class="field">Name<input name="name" required maxlength="100" value="${esc(old || "")}"></label><div class="end"><button data-close type="button">Cancel</button><button class="primary">Save</button></div></form>`,
+    );
+    $("#listForm").onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const value = e.target.elements.name.value.trim();
+        if (
+          !value ||
+          book[kind].some(
+            (s, j) => j !== i && s.toLowerCase() === value.toLowerCase(),
+          )
+        )
+          throw Error("Choose a unique, non-empty name.");
+        const next = structuredClone(book);
+        if (old) {
+          next[kind][i] = value;
+          for (const r of next.entries)
+            if (
+              r.group === old &&
+              r.type === (kind === "sources" ? "income" : "expense")
+            )
+              r.group = value;
+          if (kind === "categories" && next.family === old) next.family = value;
+        } else next[kind].push(value);
+        await commit(next);
+      } catch (e) {
+        showError(e);
+      }
+    };
+  }
+  function exportFile() {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(book, null, 2)], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "folio-backup-" + isoToday + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function importFile() {
+    modal(
+      "Import a ledger",
+      `<p class="muted">Choose your expense tracker (.xlsx) or a Folio backup (.json).</p><label class="field">Ledger file<input id="file" type="file" accept=".xlsx,.json"></label>`,
+    );
+    $("#file").onchange = async (e) => {
+      try {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 20 * 1024 * 1024)
+          throw Error("Choose a workbook smaller than 20 MB.");
+        const next = /\.xlsx$/i.test(file.name)
+          ? await importExcel(file)
+          : checkBook(JSON.parse(await file.text()));
+        const dates = next.entries.map((r) => r.date).sort();
+        confirmChange(
+          "Import this ledger?",
+          `The file has <b>${next.entries.length} entries</b>. Importing replaces the ${book.entries.length} entries in this ledger${connection ? " and updates the connected private repository" : ""}.`,
+          "Import ledger",
+          async () => {
+            await commit(next);
+            if (dates.length) setPeriod(dates.at(-1).slice(0, 7));
+          },
+        );
+      } catch (e) {
+        showError(e);
+      }
+    };
+  }
+  function syncDialog() {
+    modal(
+      "Connect private ledger",
+      `<p class="muted">Use a separate private GitHub repository. On each device, use a fine-grained token restricted to that repository with Contents read and write access.</p><form id="syncForm"><label class="field">Private repository<input name="repo" placeholder="owner/private-ledger" required></label><label class="field">Fine-grained access token<input name="token" type="password" autocomplete="off" required><small>The token stays in memory until you close or reload this page.</small></label><div class="end"><button type="button" data-close>Cancel</button><button class="primary">Check connection</button></div></form>`,
+    );
+    $("#syncForm").onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector(".primary");
+      btn.disabled = true;
+      try {
+        const d = Object.fromEntries(new FormData(e.target));
+        const { session, remote } = await connectRepo(d.repo, d.token);
+        confirmChange(
+          remote ? "Load private ledger?" : "Start private sync?",
+          remote
+            ? `Load ${remote.entries.length} cloud entries and replace the ${book.entries.length} entries on this device? Download a local backup first if needed.`
+            : `Save ${book.entries.length} entries to ${esc(session.repo)}? People with access to this private repository will be able to read its financial history.`,
+          remote ? "Load & connect" : "Save & connect",
+          async () => {
+            if (remote) saveLocal(remote);
+            else await pushBook(session, book);
+            connection = session;
+            $("#dialog").close();
+            render();
+            tell("Connected to your private ledger.");
+          },
+        );
+      } catch (e) {
+        showError(e);
+      } finally {
+        btn.disabled = false;
+      }
+    };
+  }
+  $("#period").onchange = (e) => {
+    setPeriod(e.target.value);
+    $("#period").value = period;
+  };
+  $("#add").onclick = () => {
+    if (!busy) openEntry(null, typeFilter === "income" ? "income" : "expense");
+  };
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.hasAttribute("data-close")) {
+      $("#dialog").close();
+      return;
+    }
+    if (busy) {
+      tell("Finishing the current save.");
+      return;
+    }
+    try {
+      if (b.dataset.edit) openEntry(b.dataset.edit);
+      else if (b.dataset.month)
+        setPeriod(period.slice(0, 5) + b.dataset.month.padStart(2, "0"));
+      else if (b.dataset.type) {
+        typeFilter = b.dataset.type;
+        pageLimit = 100;
+        render();
+      } else if (b.dataset.list) editList(b.dataset.list, +b.dataset.index);
+      else if (b.hasAttribute("data-import")) importFile();
+      else if (b.hasAttribute("data-export")) exportFile();
+      else if (b.id === "more") {
+        pageLimit += 100;
+        $("#results").innerHTML = results();
+      } else if (b.id === "connect") syncDialog();
+      else if (b.id === "disconnect") {
+        connection = null;
+        render();
+        tell("Disconnected. Your device copy is saved.");
+      } else if (b.id === "refresh" && connection) {
+        const session = connection;
+        const localAtStart = saved;
+        const result = await connectRepo(session.repo, session.token);
+        if (!result.remote) throw Error("The cloud ledger is missing.");
+        if (localAtStart !== saved || session !== connection)
+          throw Error("The ledger changed during refresh. Try again.");
+        saveLocal(result.remote);
+        connection = result.session;
+        render();
+        tell("Loaded the latest private ledger.");
+      }
+    } catch (err) {
+      showError(err);
+    }
+  });
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "search") {
+      search = e.target.value;
+      pageLimit = 100;
+      $("#results").innerHTML = results();
+    }
+  });
+  document.addEventListener("change", (e) => {
+    if (e.target.id === "scope" || e.target.id === "methodfilter") {
+      scope = $("#scope").value;
+      methodFilter = $("#methodfilter").value;
+      pageLimit = 100;
+      $("#results").innerHTML = results();
+    }
+  });
+  window.addEventListener("hashchange", render);
+  window.addEventListener("storage", (e) => {
+    if (e.key === key && e.newValue) {
+      try {
+        book = checkBook(JSON.parse(e.newValue));
+        saved = e.newValue;
+        connection = null;
+        render();
+        tell("Updated from another tab.");
+      } catch {
+        tell("Could not read the update from another tab.");
+      }
+    }
+  });
+  render();
+})();
+</script></body></html>
+
