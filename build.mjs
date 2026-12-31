@@ -12,11 +12,7 @@ const files = [
   "app.js",
 ];
 const scripts = (await Promise.all(files.map(read))).join("\n");
-const glass = await readFile(here("src/glass-ribbon.webp"));
-const styles = (await read("style.css")).replace(
-  'url("glass-ribbon.webp")',
-  `url("data:image/webp;base64,${glass.toString("base64")}")`,
-);
+const styles = await read("style.css");
 const edge = await readFile(here("src/glass-edge.png"));
 const page = (await read("shell.html"))
   .replace(

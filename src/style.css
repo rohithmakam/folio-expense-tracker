@@ -1,5 +1,4 @@
 :root {
-  --art: url("glass-ribbon.webp");
   --lens-rim:
     inset 0 1.5px 1px #ffffffad, inset 1px 0 1px #ffffff45,
     inset -1px -1.5px 2px #8b9fc069;
@@ -18,9 +17,8 @@
     #b4cbf021
   );
   color-scheme: light dark;
-  --page: #eef2f8;
-  --mist: #e1e9f6;
-  --haze: #e9e5f6;
+  --page: #f4f5f4;
+  --page-top: #e4e7e8;
   --ink: #182335;
   --muted: #526175;
   --accent: #284f9d;
@@ -45,9 +43,8 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --page: #101725;
-    --mist: #1b2c48;
-    --haze: #29243c;
+    --page: #171a1e;
+    --page-top: #24292f;
     --ink: #f0f3fa;
     --muted: #b2bfd2;
     --accent: #afc9fc;
@@ -84,7 +81,8 @@ body {
   min-height: 100vh;
   margin: 0;
   color: var(--ink);
-  background: var(--page);
+  background: var(--page) linear-gradient(var(--page-top), var(--page)) top /
+    100% 44rem no-repeat;
   font:
     15px/1.5 -apple-system,
     BlinkMacSystemFont,
@@ -93,40 +91,6 @@ body {
     sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
-}
-body {
-  isolation: isolate;
-  position: relative;
-}
-body::before,
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-}
-body::before {
-  background:
-    radial-gradient(ellipse at 17% 92%, var(--mist), transparent 63%),
-    radial-gradient(ellipse at 91% 78%, var(--haze), transparent 65%),
-    var(--page);
-}
-body::after {
-  bottom: auto;
-  height: 690px;
-  background:
-    linear-gradient(90deg, #515e9a35, transparent 55%, #1c395a6b),
-    var(--art) center 46% / cover,
-    #162947;
-  transform: scaleX(-1);
-  -webkit-mask-image: linear-gradient(
-    #000 0%,
-    #000 42%,
-    #000e 54%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(#000 0%, #000 42%, #000e 54%, transparent 100%);
 }
 .top,
 main,
@@ -217,7 +181,7 @@ nav {
   padding: 5px;
   border-radius: 999px;
   isolation: isolate;
-  background: var(--lens-shell), #16243d80;
+  background: var(--lens-shell), #253449de;
   border: 1px solid #ebf6ff6e;
   box-shadow:
     inset 0 1px 1px #ffffff70,
@@ -256,13 +220,8 @@ nav a {
 nav a[aria-current] {
   color: #142b46;
 }
-.brand,
-.heading h1 {
-  color: #f5f8ff;
-  text-shadow: 0 2px 10px #06122785;
-}
 .brand .mark {
-  background: var(--lens-shell), #6389c738;
+  background: var(--lens-shell), #52657d;
   border-color: #d8e8ff73;
   box-shadow:
     var(--lens-rim),
@@ -274,26 +233,26 @@ nav a[aria-current] {
   align-items: center;
   gap: 8px;
   max-width: 100%;
-  color: #f4f8ff;
+  color: var(--ink);
   font-size: 12px;
   font-weight: 570;
   text-decoration: none;
   padding: 8px 12px;
-  border: 1px solid #dfeeff61;
+  border: 1px solid var(--stroke);
   border-radius: 999px;
-  background: var(--lens-shell), #1428438c;
-  box-shadow: inset 0 1px 0 #ffffff52;
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 var(--rim);
 }
 .status::before {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #bfd2ed;
+  background: var(--muted);
   flex: none;
 }
 .status[data-state="Synced"]::before {
-  background: #83dfbe;
+  background: var(--positive);
   box-shadow: 0 0 0 3px #3989731b;
 }
 .status:is(
@@ -501,12 +460,7 @@ input[type="checkbox"] {
   border-radius: 30px;
   background:
     var(--lens-shell),
-    linear-gradient(
-      110deg,
-      rgba(12, 24, 48, 0.81),
-      rgba(15, 32, 62, 0.51) 47%,
-      rgba(92, 125, 162, 0.09)
-    );
+    linear-gradient(115deg, #223144f5, #30445ee8);
   -webkit-backdrop-filter: blur(3px) saturate(1.25);
   backdrop-filter: blur(3px) saturate(1.25);
   padding: clamp(22px, 2.6vw, 34px);
@@ -1099,11 +1053,10 @@ nav::before {
     0 3px 10px #06163033;
 }
 .datepick input {
-  color-scheme: dark;
-  color: #f1f6ff;
-  background: var(--lens-shell), #172b499f;
-  border-color: #edf6ff65;
-  box-shadow: inset 0 1px 1px #ffffff62;
+  color: var(--ink);
+  background: var(--glass);
+  border-color: var(--stroke);
+  box-shadow: inset 0 1px 0 var(--rim);
 }
 @supports (
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
@@ -1266,12 +1219,6 @@ nav::before {
     width: calc((100% - 8px) / 4);
     border-radius: 20px;
   }
-  body::after {
-    height: 770px;
-    background-position:
-      center,
-      44% 0;
-  }
   .grid2 {
     gap: 0;
   }
@@ -1319,7 +1266,6 @@ nav::before {
   .hero {
     min-height: 194px;
     padding: 22px;
-    background-position: center 52%;
   }
   .hero strong {
     margin-top: 24px;
@@ -1386,10 +1332,12 @@ nav::before {
 }
 @media (prefers-reduced-transparency: reduce) {
   nav,
-  .status,
-  .datepick input,
   .card.hero {
     background: #162944;
+  }
+  .status,
+  .datepick input {
+    background: var(--solid);
   }
   .nav-lens {
     background: #eff4fd;
