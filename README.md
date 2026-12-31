@@ -16,11 +16,15 @@ Choose **Settings → Import file** and select the expense tracker workbook or a
 
 ## Use the same ledger on another device
 
-Each browser starts with its own ledger. To sync, create a separate, initialized **private** GitHub repository for financial data. Create a fine-grained personal access token restricted to that repository with Contents read and write access. Open **Settings → Connect private ledger**. On the first device, import the workbook, connect and confirm the initial upload. On another device, connect to the same private repository and confirm the cloud copy. Refresh from cloud to read subsequent changes. While connected, each edit is saved locally and then committed to the private ledger. The token is kept in memory for the current page session.
+Folio keeps a local copy on each device and shares updates through a separate private GitHub repository. Open **Settings → Connect this device** on the laptop and phone. The connection form links to GitHub's fine-grained token setup. Select only the private data repository and grant Contents read and write access. Use a separate token per device. Selecting **Remember on this personal device** saves the token in that browser between visits. Disconnect removes the browser's saved access. You can revoke a device token in GitHub settings.
 
-The data repository contains the ledger and its revision history. Keep it private and restrict collaborators. A conflict or network error keeps the local edits and disconnects sync. Download a backup before reconnecting. The data file limit for this sync method is 950 KB. The public application repository contains only source code.
+An empty browser loads the existing private ledger. When two populated copies differ at first connection, you can combine entries or load the shared copy. Subsequent saves upload automatically. A visible page checks for updates about every ten seconds and when returning to the app. Sync pauses during open entry forms. Offline edits are saved on the device and retried after reconnection. Separate transaction changes merge using the last shared revision. Overlapping edits to the same item open a review in Settings, with both versions available for comparison.
+
+On a connected device, **Settings → Pair another device** displays a QR code. Scan it with the phone camera, then choose **Show pairing code** on the connected device and enter the code on the phone. Folio accepts a pairing for ten minutes. The QR carries an encrypted copy of the repository credential, unlocked by the separate pairing code. Anyone with both can obtain that credential. Paired devices share the same token and its expiry. To revoke all devices paired with that token, revoke it on GitHub. You can also create a separate device token for independent revocation.
+
+The private repository holds the ledger and its revision history. Restrict it to the intended readers. The data file limit is 950 KB. Users of a fork can specify their own private repository in the connection form.
 
 ## Development
 
-Requires Node.js for rebuilding and tests. Run `node build.mjs` to regenerate the standalone page after changing files in `src/`. Run `node --test model.test.mjs` to check reporting and validation. Publish the main branch root with GitHub Pages.
+Requires Node.js for rebuilding and tests. Run `node build.mjs` to regenerate the standalone page after changing files in `src/`. Run `node --test` to check reporting, merge behavior and pairing. Publish the main branch root with GitHub Pages. QR rendering uses the bundled MIT-licensed qrcode-generator 2.0.4.
 

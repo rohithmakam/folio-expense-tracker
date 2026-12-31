@@ -134,6 +134,213 @@
       `</div><div class="axis">${MONTHS.map((m) => `<span>${m}</span>`).join("")}</div><div class="legend"><span><i class="sw green"></i>Income</span><span><i class="sw orange"></i>Personal expenses</span></div>`
     );
   }
+  const accessKey = "folio.sync.device.v2",
+    baseKey = "folio.sync.checkpoint.v2";
+  let syncLabel = "On this device",
+    syncDetail = "",
+    conflict = null,
+    running = false,
+    retryAt = 0,
+    failures = 0;
+  function checkpoint() {
+    const raw = localStorage.getItem(baseKey);
+    if (!raw) return null;
+    const state = JSON.parse(raw);
+    checkBook(state.book);
+    return state;
+  }
+  function loadAccess() {
+    const raw =
+      sessionStorage.getItem(accessKey) || localStorage.getItem(accessKey);
+    const access = raw ? JSON.parse(raw) : null;
+    return access &&
+      /^[a-z\d-]+\/[a-z\d_.-]+$/i.test(access.repo) &&
+      typeof access.token === "string"
+      ? access
+      : null;
+  }
+  function setSync(label, detail = "") {
+    syncLabel = label;
+    syncDetail = detail;
+    $("#status").textContent = connection ? label : "On this device";
+    const message = $("#sync-message");
+    if (message) message.textContent = detail;
+    const review = $("#review-sync");
+    if (review) review.hidden = !conflict;
+  }
+  function forgetAccess() {
+    sessionStorage.removeItem(accessKey);
+    localStorage.removeItem(accessKey);
+    connection = null;
+    conflict = null;
+    retryAt = 0;
+    failures = 0;
+    setSync("On this device");
+  }
+  function join(session, remember) {
+    const access = { repo: session.repo, token: session.token };
+    const store = remember ? localStorage : sessionStorage,
+      other = remember ? sessionStorage : localStorage;
+    other.removeItem(accessKey);
+    store.setItem(accessKey, JSON.stringify(access));
+    connection = access;
+    conflict = null;
+    failures = 0;
+    retryAt = 0;
+  }
+  function rememberBase(session, shared) {
+    const text = JSON.stringify({
+      repo: session.repo,
+      sha: session.sha,
+      book: shared,
+    });
+    if (localStorage.getItem(baseKey) !== text)
+      localStorage.setItem(baseKey, text);
+  }
+  function describeVersion(row) {
+    if (row == null) return "Deleted";
+    if (Array.isArray(row)) return row.join(", ");
+    if (typeof row !== "object") return String(row);
+    return [
+      row.date,
+      row.type,
+      money(row.cents),
+      row.group,
+      row.note,
+      row.method,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  function reviewConflict() {
+    const review = conflict;
+    if (!review) return;
+    const list = review.items
+      .map(
+        (c) =>
+          `<div class="detail"><div><b>${esc(c.label)}</b><small>This device · ${esc(describeVersion(c.here))}</small><small>Private ledger · ${esc(describeVersion(c.there))}</small></div></div>`,
+      )
+      .join("");
+    modal(
+      "Review overlapping edits",
+      `<p class="muted">Choose which versions to keep for the items below. Other entries from both devices will be combined.</p>${list}<div class="end"><button id="use-cloud">Use private ledger versions</button><button class="primary" id="use-local">Use this device’s versions</button></div>`,
+    );
+    for (const side of ["cloud", "local"])
+      $("#use-" + side).onclick = () => {
+        $("#dialog").close();
+        void synchronize(true, { review, side });
+      };
+  }
+  async function exchange(resolution) {
+    const active = connection,
+      before = saved;
+    if (!active || $("#dialog").open) return;
+    const base = checkpoint();
+    if (!base || base.repo !== active.repo)
+      throw Error("Reconnect to choose the private ledger for this browser.");
+    const cursor = { ...active },
+      remote = await readShared(cursor);
+    if (!remote) throw Error("The shared ledger file is missing.");
+    const current = () =>
+      connection === active &&
+      before === saved &&
+      localStorage.getItem(key) === saved;
+    if (!current() || $("#dialog").open) return;
+    const choice =
+      resolution &&
+      resolution.review.sha === cursor.sha &&
+      resolution.review.local === saved
+        ? resolution.side
+        : undefined;
+    const result = mergeBooks(base.book, book, remote, choice);
+    if (result.conflicts.length && !choice) {
+      conflict = { sha: cursor.sha, local: saved, items: result.conflicts };
+      setSync(
+        "Review sync conflict",
+        "Open the conflict review to choose between overlapping edits.",
+      );
+      return;
+    }
+    conflict = null;
+    if (!sameValue(result.book, remote)) {
+      busy = true;
+      setSync("Uploading…", "Sending changes to your private ledger.");
+      await pushBook(cursor, result.book);
+    }
+    if (!current()) return;
+    const changed = !sameValue(book, result.book);
+    if (changed) saveLocal(result.book);
+    rememberBase(cursor, result.book);
+    failures = 0;
+    retryAt = 0;
+    busy = false;
+    if (changed) render();
+    setSync(
+      "Synced",
+      "Changes sync automatically while Folio is open. Last checked " +
+        new Date().toLocaleTimeString([], {
+          hour: "2-digit",
+          minute: "2-digit",
+        }) +
+        ".",
+    );
+  }
+  async function synchronize(force = false, resolution = null) {
+    if (
+      !connection ||
+      running ||
+      damaged ||
+      $("#dialog").open ||
+      (!force && (document.hidden || Date.now() < retryAt || conflict))
+    )
+      return;
+    if (navigator.onLine === false) {
+      setSync(
+        "Offline",
+        "Edits are saved on this device and will sync when the network returns.",
+      );
+      return;
+    }
+    running = true;
+    const active = connection;
+    try {
+      const run = async () => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            await exchange(resolution);
+            return;
+          } catch (e) {
+            if (![409, 422].includes(e.status) || attempt === 2) throw e;
+            busy = false;
+          }
+        }
+      };
+      if (navigator.locks)
+        await navigator.locks.request(
+          "folio-private-ledger-sync",
+          { ifAvailable: true },
+          (lock) => (lock ? run() : undefined),
+        );
+      else await run();
+    } catch (e) {
+      if (connection === active) {
+        retryAt =
+          Date.now() + Math.min(60000, 5000 * 2 ** Math.min(++failures, 4));
+        const denied = [401, 403, 404].includes(e.status);
+        setSync(
+          denied ? "Check access" : "Sync pending",
+          e.message +
+            " Local edits are saved. " +
+            (denied
+              ? "Update access if your token expired."
+              : "Folio will retry automatically."),
+        );
+      }
+    } finally {
+      running = false;
+      busy = false;
+    }
+  }
   function overview() {
     const year = +period.slice(0, 4),
       { months } = yearReport(book, year),
@@ -229,7 +436,8 @@
     function list(kind) {
       return `<article class="card">${cardhead(kind === "categories" ? "Expense categories" : "Income sources", "Select a name to rename it across your ledger.")}<div class="wrap">${book[kind].map((v, i) => `<button class="listedit" data-list="${kind}" data-index="${i}">${esc(v)}</button>`).join("")}<button data-list="${kind}" data-index="-1">＋ Add</button></div></article>`;
     }
-    return `<div class="settings"><article class="card">${cardhead("Workbook & backups")}<p class="muted">Import your Excel tracker or restore a Folio backup. A backup includes all dates, entries and lists.</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div></article><article class="card">${cardhead("Device sync", connection ? "Connected to " + esc(connection.repo) : "Keep a shared ledger in your own private GitHub repository.")}<p class="muted">${connection ? "Edits save to the connected repository. Refresh to pick up another device’s edits." : "Connect the same private data repository on each device. Until connected, edits are saved in this browser."}</p><div class="wrap">${connection ? '<button id="refresh">Refresh from cloud</button><button id="disconnect">Disconnect</button>' : '<button id="connect">Connect private ledger</button>'}</div></article>${list("categories")}${list("sources")}</div>`;
+    const syncPanel = `<article class="card">${cardhead("Device sync", connection ? esc(connection.repo) : "Use the same private ledger on your phone and laptop.")}<p class="muted" id="sync-message">${esc(connection ? syncDetail : "Connect this browser to see changes from your other devices.")}</p><div class="wrap">${connection ? '<button id="review-sync" ' + (conflict ? "" : "hidden") + '>Review conflict</button><button class="primary" id="pair-device">Pair another device</button><button id="refresh">Sync now</button><button id="connect">Update access</button><button id="disconnect">Disconnect</button>' : '<button id="connect" class="primary">Connect this device</button>'}</div></article>`;
+    return `<div class="settings">${syncPanel}<article class="card">${cardhead("Workbook & backups")}<p class="muted">Import your Excel tracker or restore a Folio backup. A backup includes all dates, entries and lists.</p><div class="wrap"><button data-import>Import file</button><button data-export>Download backup</button></div></article>${list("categories")}${list("sources")}</div>`;
   }
   function render() {
     page = location.hash.slice(1);
@@ -246,17 +454,13 @@
       else a.removeAttribute("aria-current");
     }
     $(".datepick").hidden = page === "settings";
-    $("#status").textContent = busy
-      ? "Saving…"
-      : connection
-        ? "Cloud connected"
-        : "On this device";
+    $("#status").textContent = connection ? syncLabel : "On this device";
     $("#view").innerHTML = { overview, ledger, reports, settings }[page]();
     if (page === "overview" && !book.entries.length) {
       $("#view [data-import]")?.remove();
       $("#view").insertAdjacentHTML(
         "afterbegin",
-        '<div class="welcome"><span><b>Bring in your workbook</b><small>Open your Excel tracker to see your entries and reports here.</small></span><button data-import>Import workbook</button></div>',
+        '<div class="welcome"><span><b>Open your ledger</b><small>Connect to your private ledger or import an Excel file.</small></span><div class="wrap"><button id="connect" class="primary">Connect this device</button><button data-import>Import workbook</button></div></div>',
       );
     }
     if (damaged)
@@ -296,18 +500,9 @@
     $("#dialog").close();
     render();
     if (connection) {
-      busy = true;
-      render();
-      try {
-        await pushBook(connection, book);
-        tell("Saved to your private ledger.");
-      } catch (e) {
-        connection = null;
-        tell("Saved on this device only. " + e.message);
-      } finally {
-        busy = false;
-        render();
-      }
+      conflict = null;
+      setSync("Sync pending", "Your edit is saved on this device.");
+      void synchronize(true);
     } else tell("Saved on this device.");
   }
   function openEntry(id, kind, temporary) {
@@ -464,33 +659,160 @@
       }
     };
   }
-  function syncDialog() {
+  async function showPairing() {
+    if (!connection) throw Error("Connect this device first.");
+    const access = connection;
     modal(
-      "Connect private ledger",
-      `<p class="muted">Use a separate private GitHub repository. On each device, use a fine-grained token restricted to that repository with Contents read and write access.</p><form id="syncForm"><label class="field">Private repository<input name="repo" placeholder="owner/private-ledger" required></label><label class="field">Fine-grained access token<input name="token" type="password" autocomplete="off" required><small>The token stays in memory until you close or reload this page.</small></label><div class="end"><button type="button" data-close>Cancel</button><button class="primary">Check connection</button></div></form>`,
+      "Pair another device",
+      '<p class="muted">Preparing your private setup…</p>',
     );
-    $("#syncForm").onsubmit = async (e) => {
-      e.preventDefault();
-      const btn = e.target.querySelector(".primary");
-      btn.disabled = true;
+    const form = $("#modal").firstElementChild;
+    const pairing = await makePairing(access);
+    if (!$("#dialog").open || !form.isConnected || connection !== access)
+      return;
+    const url = new URL(
+      location.protocol === "https:"
+        ? location.origin + location.pathname
+        : "https://rohithmakam.github.io/folio-expense-tracker/",
+    );
+    url.hash = "pair=" + pairing.packet;
+    const qr = qrcode(0, "M");
+    qr.addData(url.href);
+    qr.make();
+    modal(
+      "Pair another device",
+      `<p class="muted">Scan with your phone’s camera. On your phone, open Folio and enter the pairing code from this screen.</p><div id="pair-qr" class="pair-qr">${qr.createSvgTag({ scalable: true, cellSize: 4, margin: 20 })}</div><button id="show-code">Show pairing code</button><p id="pair-code" class="pair-code" hidden></p><p class="hint">Folio accepts this setup for 10 minutes. Paired devices share this ledger token. Keep the code private.</p><div class="end"><button id="copy-pair">Copy setup link</button><button data-close>Done</button></div>`,
+    );
+    $("#show-code").onclick = () => {
+      const show = $("#pair-code").hidden;
+      $("#pair-code").hidden = !show;
+      $("#pair-qr").hidden = show;
+      $("#pair-code").textContent = show ? pairing.code : "";
+      $("#show-code").textContent = show
+        ? "Show QR again"
+        : "Show pairing code";
+    };
+    $("#copy-pair").onclick = async () => {
       try {
-        const d = Object.fromEntries(new FormData(e.target));
-        const { session, remote } = await connectRepo(d.repo, d.token);
-        confirmChange(
-          remote ? "Load private ledger?" : "Start private sync?",
-          remote
-            ? `Load ${remote.entries.length} cloud entries and replace the ${book.entries.length} entries on this device? Download a local backup first if needed.`
-            : `Save ${book.entries.length} entries to ${esc(session.repo)}? People with access to this private repository will be able to read its financial history.`,
-          remote ? "Load & connect" : "Save & connect",
-          async () => {
-            if (remote) saveLocal(remote);
-            else await pushBook(session, book);
-            connection = session;
-            $("#dialog").close();
-            render();
-            tell("Connected to your private ledger.");
-          },
+        await navigator.clipboard.writeText(url.href);
+        $("#copy-pair").textContent = "Link copied";
+      } catch {
+        showError(
+          Error("Clipboard access is unavailable. Scan the QR code instead."),
         );
+      }
+    };
+  }
+  function handleRoute() {
+    if (!location.hash.startsWith("#pair=")) {
+      render();
+      return;
+    }
+    const packet = location.hash.slice(6);
+    history.replaceState(
+      null,
+      "",
+      location.pathname + location.search + "#settings",
+    );
+    render();
+    modal(
+      "Pair this device",
+      `<p class="muted">Enter the code from your connected device to open its private ledger here.</p><form id="pairForm"><label class="field">Pairing code<input name="code" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX" required></label><label class="trust"><input name="remember" type="checkbox" checked> Remember on this personal device</label><small class="sync-help">This saves ledger access between visits. Disconnect to remove it.</small><div class="end"><button type="button" data-close>Cancel</button><button class="primary">Pair device</button></div></form>`,
+    );
+    const f = $("#pairForm");
+    bindConnection(f, () => openPairing(packet, f.elements.code.value));
+  }
+  function syncDialog() {
+    const defaultName = connection?.repo || defaultRepo;
+    const tokenUrl =
+      "https://github.com/settings/personal-access-tokens/new?" +
+      new URLSearchParams({
+        name:
+          "Folio device " +
+          new Date().toISOString().slice(0, 10) +
+          " " +
+          crypto.randomUUID().slice(0, 4),
+        description: "Sync my private Folio ledger",
+        target_name: defaultName.split("/")[0],
+        contents: "write",
+        expires_in: "90",
+      });
+    modal(
+      "Connect this device",
+      `<p class="muted">Give this browser access to your private ledger.</p><form id="syncForm"><label class="field">Private repository<input name="repo" value="${esc(defaultName)}" required></label><p class="hint"><a href="${esc(tokenUrl)}" target="_blank" rel="noopener noreferrer">Create a device token on GitHub ↗</a>. Under <b>Only select repositories</b>, choose your private ledger. Grant <b>Contents · Read and write</b>, generate the token, and paste it below.</p><label class="field">GitHub device token<input name="token" type="password" autocomplete="off" required></label><label class="trust"><input name="remember" type="checkbox"> Remember on this personal device</label><small class="sync-help">Remembering saves the token in this browser between visits. Disconnect to remove it.</small><div class="end"><button type="button" data-close>Cancel</button><button class="primary">Connect</button></div></form>`,
+    );
+    const f = $("#syncForm");
+    bindConnection(f, () => ({
+      repo: f.elements.repo.value,
+      token: f.elements.token.value,
+    }));
+  }
+  function bindConnection(f, credentials) {
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = f.querySelector(".primary");
+      btn.disabled = true;
+      const start = saved,
+        remember = f.elements.remember.checked;
+      try {
+        const access = await credentials();
+        const { session, remote } = await connectRepo(
+          access.repo,
+          access.token,
+        );
+        if (!$("#dialog").open || !f.isConnected) return;
+        function finish(mode) {
+          if (start !== saved || localStorage.getItem(key) !== saved)
+            throw Error(
+              "Your local ledger changed. Reopen Connect to review it.",
+            );
+          if (mode === "load") saveLocal(remote);
+          if (mode !== "resume")
+            rememberBase(
+              session,
+              mode === "combine" ? newBook() : remote || book,
+            );
+          join(session, remember);
+          $("#dialog").close();
+          setSync("Checking…", "Checking for updates.");
+          render();
+          void synchronize(true);
+        }
+        const prior = checkpoint();
+        if (remote && prior?.repo === session.repo) {
+          finish("resume");
+          return;
+        }
+        if (remote && (sameValue(book, remote) || sameValue(book, newBook()))) {
+          finish("load");
+          return;
+        }
+        if (remote) {
+          modal(
+            "Connect existing ledger",
+            `<p class="muted">This device has ${book.entries.length} entries. Your private ledger has ${remote.entries.length}. Combine to keep entries unique to either copy, or load the private ledger to replace this device’s copy.</p><div class="end"><button id="load-shared">Load private ledger</button><button class="primary" id="combine-shared">Combine entries</button></div>`,
+          );
+          for (const [id, mode] of [
+            ["load-shared", "load"],
+            ["combine-shared", "combine"],
+          ])
+            $("#" + id).onclick = () => {
+              try {
+                finish(mode);
+              } catch (e) {
+                showError(e);
+              }
+            };
+        } else
+          confirmChange(
+            "Start private sync?",
+            `Save ${book.entries.length} entries to ${esc(session.repo)} and sync future changes?`,
+            "Start sync",
+            async () => {
+              await pushBook(session, book);
+              finish("created");
+            },
+          );
       } catch (e) {
         showError(e);
       } finally {
@@ -532,21 +854,12 @@
         $("#results").innerHTML = results();
       } else if (b.id === "connect") syncDialog();
       else if (b.id === "disconnect") {
-        connection = null;
+        forgetAccess();
         render();
-        tell("Disconnected. Your device copy is saved.");
-      } else if (b.id === "refresh" && connection) {
-        const session = connection;
-        const localAtStart = saved;
-        const result = await connectRepo(session.repo, session.token);
-        if (!result.remote) throw Error("The cloud ledger is missing.");
-        if (localAtStart !== saved || session !== connection)
-          throw Error("The ledger changed during refresh. Try again.");
-        saveLocal(result.remote);
-        connection = result.session;
-        render();
-        tell("Loaded the latest private ledger.");
-      }
+        tell("Disconnected. Your local copy is saved.");
+      } else if (b.id === "refresh") void synchronize(true);
+      else if (b.id === "review-sync") reviewConflict();
+      else if (b.id === "pair-device") await showPairing();
     } catch (err) {
       showError(err);
     }
@@ -566,19 +879,45 @@
       $("#results").innerHTML = results();
     }
   });
-  window.addEventListener("hashchange", render);
+  window.addEventListener("hashchange", handleRoute);
   window.addEventListener("storage", (e) => {
     if (e.key === key && e.newValue) {
       try {
         book = checkBook(JSON.parse(e.newValue));
         saved = e.newValue;
-        connection = null;
+        conflict = null;
         render();
-        tell("Updated from another tab.");
       } catch {
         tell("Could not read the update from another tab.");
       }
     }
   });
-  render();
+  try {
+    connection = loadAccess();
+    if (connection) setSync("Checking…", "Connecting to your private ledger.");
+  } catch {
+    tell("Reconnect this device in Settings to resume sync.");
+  }
+  window.addEventListener("online", () => void synchronize(true));
+  window.addEventListener("focus", () => void synchronize());
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void synchronize(true);
+  });
+  window.addEventListener("storage", (e) => {
+    if (e.key === accessKey) {
+      try {
+        connection = loadAccess();
+        conflict = null;
+        setSync("Checking…");
+        render();
+        void synchronize(true);
+      } catch {
+        forgetAccess();
+        render();
+      }
+    }
+  });
+  setInterval(() => void synchronize(), 10000);
+  handleRoute();
+  void synchronize(true);
 })();

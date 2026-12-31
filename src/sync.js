@@ -1,12 +1,15 @@
 // Access is limited to the private repository the user selects. Each update
 // supplies the previously read blob SHA so GitHub rejects stale writes.
 const dataPath = "folio-ledger.json";
+const defaultRepo = "rohithmakam/folio-private-ledger";
 let connection = null;
 async function github(session, path, options = {}) {
   const response = await fetch(
     "https://api.github.com/repos/" + session.repo + path,
     {
       cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
       referrerPolicy: "no-referrer",
       ...options,
       headers: {
@@ -19,7 +22,7 @@ async function github(session, path, options = {}) {
   if (!response.ok) {
     const message =
       response.status === 409 || response.status === 422
-        ? "The remote ledger changed. Download your local backup, then reconnect to load the latest version."
+        ? "The shared ledger changed during upload. Folio will retry."
         : "GitHub returned " +
           response.status +
           ". Check the private repository, token access and network.";
@@ -40,20 +43,24 @@ async function connectRepo(repo, token) {
     throw Error("Enter owner/repository and a repository access token.");
   const session = { repo, token: token.trim(), sha: null };
   await assertPrivate(session);
+  const remote = await readShared(session);
+  return { session, remote };
+}
+async function readShared(session) {
   let file;
   try {
     file = await github(session, "/contents/" + dataPath);
   } catch (e) {
     if (e.status !== 404) throw e;
   }
-  if (!file) return { session, remote: null };
+  if (!file) return null;
   if (!file.content || file.encoding !== "base64")
     throw Error("The remote ledger exceeds the supported file size.");
   session.sha = file.sha;
   const json = new TextDecoder().decode(
     Uint8Array.from(atob(file.content), (c) => c.charCodeAt(0)),
   );
-  return { session, remote: checkBook(JSON.parse(json)) };
+  return checkBook(JSON.parse(json));
 }
 async function pushBook(session, book) {
   await assertPrivate(session);
