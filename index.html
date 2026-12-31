@@ -7,16 +7,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light dark" />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: light)"
-      content="#e4e7e8"
-    />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: dark)"
-      content="#24292f"
-    />
+    <meta name="theme-color" content="#e4e7e8" />
     <meta name="referrer" content="no-referrer" />
     <title>Folio · Personal ledger</title>
     <style>
@@ -38,7 +29,7 @@
     transparent 75%,
     #b4cbf021
   );
-  color-scheme: light dark;
+  color-scheme: light;
   --page: #f4f5f4;
   --page-top: #e4e7e8;
   --ink: #182335;
@@ -63,31 +54,30 @@
   --focus: #2265c8;
   --radius: 22px;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #171a1e;
-    --page-top: #24292f;
-    --ink: #f0f3fa;
-    --muted: #b2bfd2;
-    --accent: #afc9fc;
-    --action: #ccddff;
-    --action-hover: #e0eaff;
-    --on-action: #182842;
-    --panel: rgba(29, 39, 57, 0.89);
-    --solid: #202b3d;
-    --glass: rgba(29, 40, 59, 0.84);
-    --inset: rgba(155, 182, 222, 0.09);
-    --stroke: rgba(181, 201, 234, 0.22);
-    --hairline: rgba(181, 201, 234, 0.14);
-    --rim: rgba(226, 237, 255, 0.12);
-    --shadow: 0 10px 28px -18px #0009;
-    --float: 0 10px 28px -14px #000b, inset 0 1px 0 var(--rim);
-    --positive: #85ddc4;
-    --danger: #ffabb7;
-    --income: #9cbaf5;
-    --spend: #7ec7bd;
-    --focus: #a9caff;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #171a1e;
+  --page-top: #24292f;
+  --ink: #f0f3fa;
+  --muted: #b2bfd2;
+  --accent: #afc9fc;
+  --action: #ccddff;
+  --action-hover: #e0eaff;
+  --on-action: #182842;
+  --panel: rgba(29, 39, 57, 0.89);
+  --solid: #202b3d;
+  --glass: rgba(29, 40, 59, 0.84);
+  --inset: rgba(155, 182, 222, 0.09);
+  --stroke: rgba(181, 201, 234, 0.22);
+  --hairline: rgba(181, 201, 234, 0.14);
+  --rim: rgba(226, 237, 255, 0.12);
+  --shadow: 0 10px 28px -18px #0009;
+  --float: 0 10px 28px -14px #000b, inset 0 1px 0 var(--rim);
+  --positive: #85ddc4;
+  --danger: #ffabb7;
+  --income: #9cbaf5;
+  --spend: #7ec7bd;
+  --focus: #a9caff;
 }
 * {
   box-sizing: border-box;
@@ -249,8 +239,33 @@ nav a[aria-current] {
     var(--lens-rim),
     0 3px 6px #050f2829;
 }
-.status {
+.header-tools {
   justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.theme-toggle {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--stroke);
+  padding: 0;
+  color: var(--ink);
+  background: var(--glass);
+  box-shadow: inset 0 1px 0 var(--rim);
+}
+.theme-toggle::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+}
+.status {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -480,9 +495,7 @@ input[type="checkbox"] {
   justify-content: flex-end;
   border: 1px solid #e7f3ff8f;
   border-radius: 30px;
-  background:
-    var(--lens-shell),
-    linear-gradient(115deg, #223144f5, #30445ee8);
+  background: var(--lens-shell), linear-gradient(115deg, #223144f5, #30445ee8);
   -webkit-backdrop-filter: blur(3px) saturate(1.25);
   backdrop-filter: blur(3px) saturate(1.25);
   padding: clamp(22px, 2.6vw, 34px);
@@ -1084,6 +1097,7 @@ nav::before {
   (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
 ) {
   .status,
+  .theme-toggle,
   .datepick input {
     -webkit-backdrop-filter: blur(14px) saturate(1.2);
     backdrop-filter: blur(14px) saturate(1.2);
@@ -1106,11 +1120,9 @@ nav::before {
 .grid2 > .card + .card {
   border-left: 1px solid var(--hairline);
 }
-@media (prefers-color-scheme: dark) {
-  .summary-glass {
-    background: var(--lens-shell), rgba(17, 32, 54, 0.73);
-    border-color: #c6dcff53;
-  }
+:root[data-theme="dark"] .summary-glass {
+  background: var(--lens-shell), rgba(17, 32, 54, 0.73);
+  border-color: #c6dcff53;
 }
 @media (hover: hover) {
   nav a:not([aria-current]):hover {
@@ -1358,8 +1370,11 @@ nav::before {
     background: #162944;
   }
   .status,
+  .theme-toggle,
   .datepick input {
     background: var(--solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .nav-lens {
     background: #eff4fd;
@@ -1411,6 +1426,64 @@ nav::before {
 }
 
     </style>
+    <script id="folio-appearance">
+      (function () {
+  const key = "folio.appearance";
+  const system = window.matchMedia?.("(prefers-color-scheme: dark)");
+  const root = document.documentElement;
+  const chromeColor = document.querySelector('meta[name="theme-color"]');
+  let preference = readPreference();
+  let button;
+
+  function readPreference() {
+    try {
+      const value = localStorage.getItem(key);
+      if (value === "dark" || value === "light") return value;
+    } catch {}
+    return null;
+  }
+
+  function apply() {
+    const theme = preference ?? (system?.matches ? "dark" : "light");
+    const dark = theme === "dark";
+    root.dataset.theme = theme;
+    chromeColor.content = getComputedStyle(root)
+      .getPropertyValue("--page-top")
+      .trim();
+    if (button) {
+      button.setAttribute("aria-pressed", String(dark));
+      button.title = dark ? "Switch to light mode" : "Switch to dark mode";
+      button
+        .querySelector("use")
+        .setAttribute("href", dark ? "#ic-sun" : "#ic-moon");
+    }
+  }
+
+  apply();
+  system?.addEventListener("change", () => {
+    if (!preference) apply();
+  });
+  window.addEventListener("storage", (event) => {
+    if (event.key === key || event.key === null) {
+      preference = readPreference();
+      apply();
+    }
+  });
+  document.addEventListener("DOMContentLoaded", () => {
+    button = document.getElementById("theme-toggle");
+    apply();
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      preference = root.dataset.theme === "dark" ? "light" : "dark";
+      apply();
+      try {
+        localStorage.setItem(key, preference);
+      } catch {}
+    });
+  });
+})();
+
+    </script>
   </head>
   <body>
     <svg
@@ -1477,6 +1550,15 @@ nav::before {
       <symbol id="ic-plus" viewBox="0 0 24 24">
         <path d="M12 5v14M5 12h14" />
       </symbol>
+      <symbol id="ic-moon" viewBox="0 0 24 24">
+        <path d="M20.2 14a8.5 8.5 0 0 1-10.3-10.2A8.6 8.6 0 1 0 20.2 14Z" />
+      </symbol>
+      <symbol id="ic-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+        />
+      </symbol>
     </svg>
     <a
       href="#main"
@@ -1515,13 +1597,25 @@ nav::before {
             >Settings</a
           >
         </nav>
-        <a
-          href="#settings"
-          class="status"
-          id="status"
-          title="Open sync settings"
-          >On this device</a
-        >
+        <div class="header-tools">
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="Dark mode"
+            aria-pressed="false"
+            title="Switch to dark mode"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#ic-moon" /></svg>
+          </button>
+          <a
+            href="#settings"
+            class="status"
+            id="status"
+            title="Open sync settings"
+            >On this device</a
+          >
+        </div>
       </div>
     </header>
     <main id="main" tabindex="-1">

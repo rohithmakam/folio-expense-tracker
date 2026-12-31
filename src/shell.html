@@ -7,21 +7,15 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="color-scheme" content="light dark" />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: light)"
-      content="#e4e7e8"
-    />
-    <meta
-      name="theme-color"
-      media="(prefers-color-scheme: dark)"
-      content="#24292f"
-    />
+    <meta name="theme-color" content="#e4e7e8" />
     <meta name="referrer" content="no-referrer" />
     <title>Folio · Personal ledger</title>
     <style>
       /* STYLES */
     </style>
+    <script id="folio-appearance">
+      /* APPEARANCE */
+    </script>
   </head>
   <body>
     <svg
@@ -88,6 +82,15 @@
       <symbol id="ic-plus" viewBox="0 0 24 24">
         <path d="M12 5v14M5 12h14" />
       </symbol>
+      <symbol id="ic-moon" viewBox="0 0 24 24">
+        <path d="M20.2 14a8.5 8.5 0 0 1-10.3-10.2A8.6 8.6 0 1 0 20.2 14Z" />
+      </symbol>
+      <symbol id="ic-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4" />
+        <path
+          d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"
+        />
+      </symbol>
     </svg>
     <a
       href="#main"
@@ -126,13 +129,25 @@
             >Settings</a
           >
         </nav>
-        <a
-          href="#settings"
-          class="status"
-          id="status"
-          title="Open sync settings"
-          >On this device</a
-        >
+        <div class="header-tools">
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="Dark mode"
+            aria-pressed="false"
+            title="Switch to dark mode"
+          >
+            <svg class="icon" aria-hidden="true"><use href="#ic-moon" /></svg>
+          </button>
+          <a
+            href="#settings"
+            class="status"
+            id="status"
+            title="Open sync settings"
+            >On this device</a
+          >
+        </div>
       </div>
     </header>
     <main id="main" tabindex="-1">

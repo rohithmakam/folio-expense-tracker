@@ -13,6 +13,7 @@ const files = [
 ];
 const scripts = (await Promise.all(files.map(read))).join("\n");
 const styles = await read("style.css");
+const appearance = await read("appearance.js");
 const edge = await readFile(here("src/glass-edge.png"));
 const page = (await read("shell.html"))
   .replace(
@@ -20,5 +21,6 @@ const page = (await read("shell.html"))
     () => 'href="data:image/png;base64,' + edge.toString("base64") + '"',
   )
   .replace("/* STYLES */", () => styles)
+  .replace("/* APPEARANCE */", () => appearance)
   .replace("/* APP */", () => scripts);
 await writeFile(here("index.html"), page);
