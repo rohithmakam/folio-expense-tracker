@@ -4414,8 +4414,14 @@ function writeDeviceLedger(db, expected, updates) {
       { months } = yearReport(book, year),
       s = months[+period.slice(5) - 1],
       rows = currentRows();
+    const personalRows = rows.filter(
+      (r) => r.type === "expense" && r.group !== book.family,
+    );
+    const paid = { UPI: 0, "Credit Card": 0 };
+    for (const row of personalRows) paid[row.method] += row.cents;
+    const paymentDetail = `UPI ${money(paid.UPI)} · Credit card ${money(paid["Credit Card"])}<br>Excludes family contributions`;
     const groups = grouped(
-      rows.filter((r) => r.type === "expense" && r.group !== book.family),
+      personalRows,
       book.categories.filter((c) => c !== book.family),
     )
       .filter(([, n]) => n !== 0)
@@ -4427,7 +4433,7 @@ function writeDeviceLedger(db, expected, updates) {
           `<div class="breakrow"><div class="row"><span>${esc(name)}</span><b>${money(n)}</b></div><div class="track"><i style="background:${colors[i]};width:${Math.min(100, Math.abs(n / (s.personal || 1)) * 100)}%"></i></div></div>`,
       )
       .join("");
-    return `<div class="stats">${stat("Net savings", s.savings, pct(s.rate) + " of total income", "↗", "save")}${stat("Total accumulated savings", s.accumulatedSavings, "Through " + titleMonth(), "Σ")}${stat("Total income", s.income, titleMonth(), "↙")}${stat("Personal expenses", s.personal, "Excludes family contributions", "↗", "out")}</div>
+    return `<div class="stats">${stat("Net savings", s.savings, pct(s.rate) + " of total income", "↗", "save")}${stat("Total accumulated savings", s.accumulatedSavings, "Through " + titleMonth(), "Σ")}${stat("Total income", s.income, titleMonth(), "↙")}${stat("Personal expenses", s.personal, paymentDetail, "↗", "out")}</div>
  <div class="grid2"><article class="card">${cardhead("Income & spending", "Your year, month by month.", `<span class="chip">${year}</span>`)}${barChart(months)}</article><article class="card">${cardhead("Spending breakdown", "Top personal expense categories.")} ${breakdown || blanks("Your categories will appear here as you record expenses.")}</article></div>
  <article class="card panel">${cardhead("Recent entries", titleMonth(), '<a class="btn" href="#ledger">View ledger →</a>')}${rowsTable(rows.slice(0, 5))}${book.entries.length ? "" : "<button data-import>Import workbook</button>"}</article>
  <article class="card panel">${cardhead("Cash flow", "Card purchases are repaid the following month.")}<div class="detail"><span>Net cash remaining</span><b>${money(s.cash)}</b></div><div class="detail"><span>Assumed card repayment</span><b>${money(s.repayment)}</b></div><div class="detail"><span>Card bill due next month</span><b>${money(s.due)}</b></div></article>`;
